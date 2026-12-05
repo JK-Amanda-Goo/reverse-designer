@@ -468,11 +468,25 @@ function showMatches() {
     .sort((a,b) => b.relevant.length-a.relevant.length || a.rate-b.rate);
   show(`<button class="back" data-action="return">← Back to project</button><h2>NYC designers</h2><p class="small">Fictional profiles</p>
     <div id="proposal-status" role="status"></div>
-    <div class="cards">${ranked.map(person => `<article class="card designer-card"><div class="creator">
-    <span class="portrait-frame"><img src="portraits/${person.id}.jpg" alt=""><span class="patch profile-patch" aria-hidden="true">✦</span></span>
-    <div><h3>${person.name}</h3><p>${person.location} · $${person.rate}/hr</p>
-    <p class="small">${escapeHtml(person.relevant.length ? person.relevant.join(" · ") : person.skills.slice(0,2).join(" · "))}</p></div></div>
-    <p class="small">${person.work}</p><img class="portfolio" src="${person.portfolio}" alt="Illustrative portfolio"><button class="primary full" data-proposal="${person.id}" ${proposals.has(`${selected?.title || "garment"}:${person.id}`) ? "disabled" : ""}>Suggest work</button></article>`).join("")}</div>`,Number(workspace.dataset.stage));
+    <div class="cards designer-list">${ranked.map(person => {
+      const suggested = proposals.has(`${selected?.title || "garment"}:${person.id}`);
+      return `<article class="card designer-card">
+        <div class="creator">
+          <span class="portrait-frame"><img src="portraits/${person.id}.jpg" alt=""><span class="patch profile-patch" aria-hidden="true">✦</span></span>
+          <div class="designer-identity"><h3>${person.name}</h3><p>${person.location}</p></div>
+          <span class="designer-rate"><strong>$${person.rate}</strong><small>/hr</small></span>
+        </div>
+        <ul class="designer-skills" aria-label="Design skills">${person.skills.map(skill => {
+          const matched = person.relevant.includes(skill);
+          return `<li${matched ? ' class="matched-skill"' : ""}>${matched ? '<span aria-hidden="true">✦ </span><span class="visually-hidden">Matched skill: </span>' : ""}${escapeHtml(skill)}</li>`;
+        }).join("")}</ul>
+        <div class="designer-portfolio">
+          <img class="portfolio" src="${person.portfolio}" alt="Illustrative portfolio for ${person.name}" width="950" height="760">
+          <p>${person.work}</p>
+        </div>
+        <button class="primary full" data-proposal="${person.id}" ${suggested ? "disabled" : ""}>${suggested ? "Suggested" : "Suggest work"}</button>
+      </article>`;
+    }).join("")}</div>`,Number(workspace.dataset.stage));
 }
 
 workspace.addEventListener("click", event => {

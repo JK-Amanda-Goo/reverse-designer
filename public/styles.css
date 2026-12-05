@@ -203,8 +203,21 @@ h1,h2,h3 { font-family:"Bricolage Grotesque",system-ui,sans-serif; font-weight:7
 .concept-2 .patch { --patch-color:#f99ec7; }
 .selected-idea { margin:8px 0 16px; }
 .supplies { padding-left:21px; line-height:1.65; }
-.designer-card .primary { margin-top:8px; }
-.designer-card .portfolio { width:100%; height:67px; margin-top:8px; object-fit:cover; border-radius:8px; }
+.designer-list { gap:14px; }
+.designer-card { padding:12px; }
+.designer-card .creator { grid-template-columns:54px minmax(0,1fr) auto; gap:10px; }
+.designer-card .portrait-frame,.designer-card .portrait-frame img { width:54px; height:54px; }
+.designer-identity h3 { font-size:clamp(17px,4.8vw,24px); overflow-wrap:anywhere; }
+.designer-identity p { color:var(--muted); margin-top:3px; }
+.designer-rate { white-space:nowrap; font-size:15px; }
+.designer-rate small { font-size:11px; color:var(--muted); }
+.designer-skills { display:flex; flex-wrap:wrap; gap:5px; padding:0; margin:12px 0; list-style:none; }
+.designer-skills li { padding:4px 8px; border-radius:20px; background:#f4e9dd; font-size:11px; }
+.designer-skills .matched-skill { background:var(--lime); color:var(--ink); font-weight:700; }
+.designer-portfolio { overflow:hidden; border-radius:10px; background:#f8ecde; }
+.designer-portfolio .portfolio { display:block; width:100%; height:auto; aspect-ratio:5/4; object-fit:contain; }
+.designer-portfolio p { margin:0; padding:8px 10px; color:var(--muted); font-size:12px; }
+.designer-card .primary { margin-top:10px; }
 #proposal-status:not(:empty) { padding:10px; border-radius:10px; background:var(--paper); font-size:13px; }
 #camera-tab { display:block; margin-top:8px; color:var(--green); font-size:13px; font-weight:700; }
 
