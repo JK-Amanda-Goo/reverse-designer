@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reverse Designer</title>
+<link rel="stylesheet" href="styles.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header><a href="./" class="brand">Reverse Designer<span>✳</span></a><span class="header-note">GARMENT STUDIO</span></header>
+<main>
+<section class="hero" aria-labelledby="heading">
+  <div class="intro">
+    <p class="eyebrow" id="eyebrow">REPAIR · ALTER · REDESIGN</p>
+    <h1 id="heading" tabindex="-1">Wear it<br><em>again.</em></h1>
+    <p id="description">Give a garment you already own another life. Mend a tear, change the fit, or make it feel like you again.</p>
+    <div id="controls">
+      <label for="photo">Take or upload a garment photo</label>
+      <input id="photo" type="file" accept="image/*">
+      <p id="upload-note" class="small" role="status"></p>
+      <p class="small">Try a sample</p>
+      <div class="actions"><button data-sample="denim">Torn jeans</button><button data-sample="shirt">Intact shirt</button></div>
+    </div>
+  </div>
+  <figure><img id="garment" src="denim.jpg" alt="Folded denim jeans"><figcaption id="caption">DENIM / SAMPLE GARMENT</figcaption></figure>
+</section>
+<section id="workspace" aria-label="Garment options" hidden></section>
+</main>
+<footer><span>REVERSE DESIGNER</span><span>Prototype · Sample recommendations and fictional creator profiles</span></footer>
+</body>
+</html>
