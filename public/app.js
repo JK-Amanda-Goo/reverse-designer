@@ -353,7 +353,9 @@ function showIdeas() {
   if (!analysis.demo) renderPreviews();
 }
 
+const imageDataPattern = /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i;
 const pendingArt = new WeakSet();
+const guideArt = new WeakMap();
 function renderPreviews() {
   const session = projectNumber;
   if (workspace.querySelector(".ideas")) {
@@ -377,7 +379,7 @@ function renderPreviews() {
     pendingArt.add(idea);
     api("preview",{idea, analysis, photos, instructions:userInstructions()}).then(result => {
       if (session !== projectNumber || !ideas.includes(idea)) return;
-      if (!/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(result.image)) throw Error("Invalid image");
+      if (!imageDataPattern.test(result.image)) throw Error("Invalid image");
       idea.image = result.image;
       const index = ideas.indexOf(idea);
       const target = workspace.querySelector(`[data-option="${index}"] .concept`) ||
@@ -402,14 +404,62 @@ function showProject() {
     <button class="primary full" data-action="guide">Start guide</button>${help}`,3);
 }
 
+function updateGuideArt(target, entry, index) {
+  target.setAttribute("aria-busy", String(entry.state === "loading"));
+  if (entry.state === "ready") {
+    target.innerHTML = `<img src="${entry.image}" alt="Illustration for step ${index + 1}"><figcaption>AI illustration · Step ${index + 1}</figcaption>`;
+  } else if (entry.state === "error") {
+    target.innerHTML = '<p role="status">This illustration couldn’t load.</p><button data-action="retry-guide-art">Retry illustration</button>';
+  } else {
+    target.innerHTML = '<p role="status"><span class="patch loading-patch" aria-hidden="true">✦</span>Illustrating this step…</p>';
+  }
+}
+
+function renderGuideArt() {
+  const target = workspace.querySelector(".guide-art");
+  if (!target || analysis.demo) return;
+  const idea = selected;
+  const index = step;
+  let images = guideArt.get(idea);
+  if (!images) {
+    images = new Map();
+    guideArt.set(idea, images);
+  }
+  const cached = images.get(index);
+  if (cached) {
+    updateGuideArt(target, cached, index);
+    return;
+  }
+  const entry = {state:"loading"};
+  images.set(index, entry);
+  updateGuideArt(target, entry, index);
+  const session = projectNumber;
+  api("preview", {idea:{title:idea.title, steps:idea.steps}, analysis, photos,
+    instructions:userInstructions(), stepIndex:index})
+    .then(result => {
+      if (!imageDataPattern.test(result.image)) throw Error("Invalid image");
+      Object.assign(entry, {state:"ready",image:result.image});
+    })
+    .catch(() => {entry.state = "error";})
+    .finally(() => {
+      const visible = workspace.querySelector(".guide-art");
+      if (session === projectNumber && visible && selected === idea && step === index) {
+        updateGuideArt(visible, entry, index);
+      }
+    });
+}
+
 function showGuide() {
   const finished = step === selected.steps.length;
   show(`<button class="back" data-action="project">← Supplies</button><h2>${finished ? "Project complete" : escapeHtml(selected.title)}</h2>
     ${finished ? '<p>Check the seams and fit before putting your project to use.</p>' : `<article class="card guide-card">
       <span class="patch patch-guide" aria-hidden="true">✂</span><p class="small">Step ${step+1} of ${selected.steps.length}</p>
-      <p>${escapeHtml(selected.steps[step])}</p></article>${chat("guide","Ask about this step","e.g. Can I sew this by hand?",guideChat)}`}
+      <p>${escapeHtml(selected.steps[step])}</p>
+      ${analysis.demo ? '<p class="small guide-demo">Step illustrations are available when OpenAI is configured.</p>' : '<figure class="guide-art"></figure>'}
+      </article>${chat("guide","Ask about this step","e.g. Can I sew this by hand?",guideChat)}`}
     <div class="actions">${step > 0 ? '<button data-action="previous">Back a step</button>' : ""}
     ${finished ? '<button class="primary" data-action="list">Back to ideas</button>' : `<button class="primary" data-action="next">${step+1 === selected.steps.length ? "Finish guide" : "Next step"}</button>`}</div>${help}`,3);
+  renderGuideArt();
 }
 
 function showMatches() {
@@ -454,6 +504,7 @@ workspace.addEventListener("click", event => {
       setTimeout(() => { if (session === matchAttempt && !workspace.hidden) showMatches(); }, 350);
     },
     return:() => returnFromMatches(),
+    "retry-guide-art":() => {guideArt.get(selected)?.delete(step); renderGuideArt();},
     "retry-art":() => {for (const idea of ideas) idea.imageError=false; showIdeas();}
   };
   actions[button.dataset.action]?.();

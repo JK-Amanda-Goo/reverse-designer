@@ -6,6 +6,7 @@ import os
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
@@ -94,14 +95,27 @@ def handle(action, data):
         analysis = data["analysis"]
         photos = data["photos"]
         boundary = uuid4().hex
+        steps = idea["steps"]
+        step_index = data.get("stepIndex")
+        if step_index is None:
+            subject = "Show the finished new object or altered garment on ivory."
+        else:
+            if type(step_index) is not int or not 0 <= step_index < len(steps):
+                raise ValueError("Invalid guide step")
+            subject = (
+                f"Illustrate ONLY step {step_index + 1}: {steps[step_index]} "
+                "Show the intermediate state and the exact area, tool, or placement relevant to this instruction. "
+                "Use a clear close-up on ivory. The rest of the plan supplies context only. "
+                "Do not show later actions or add measurements or markings not specified in this step."
+            )
         prompt = (
-            f"Create one realistic square editorial thumbnail of the finished project: {idea['title']}. "
+            f"Create one realistic square sewing illustration for this project: {idea['title']}. "
             "The first reference photo is the garment front and the second is its back. "
-            f"Use both to preserve recognizable fabric, color, patterns, and details. "
-            f"Project plan: {json.dumps(idea['steps'], ensure_ascii=False)}. "
+            "Use both to preserve recognizable fabric, color, patterns, and details. "
+            f"Project plan: {json.dumps(steps, ensure_ascii=False)}. "
             f"Confirmed garment details: {json.dumps(analysis, ensure_ascii=False)}. "
             f"Owner preferences: {json.dumps(data.get('instructions', []), ensure_ascii=False)}. "
-            "Show the finished new object or altered garment on ivory. No people, no text, no montage."
+            f"{subject} No text, no montage."
         )
         fields = {
             "model": os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-1-mini"),
@@ -156,6 +170,10 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             data = json.loads(self.rfile.read(length))
             result = handle(self.path.split("/")[-1], data)
+        except HTTPError as error:
+            self.log_error("OpenAI returned HTTP %s", error.code)
+            self.reply(502, {"error": "OpenAI could not complete the request"})
+            return
         except Exception as error:
             self.log_error("API request failed: %s", type(error).__name__)
             self.reply(502, {"error": "Could not complete the request"})
