@@ -31,39 +31,81 @@ const workspace = document.querySelector("#workspace");
 const garment = document.querySelector("#garment");
 const caption = document.querySelector("#caption");
 const note = document.querySelector("#upload-note");
+const welcome = document.querySelector("#welcome");
+const restart = document.querySelector("#restart");
+const progress = document.querySelectorAll(".progress li");
+const photoInput = document.querySelector("#photo");
 let current = garments.denim;
 let photoUrl;
 let selected;
 let step = 0;
 
-function show(html) {
+function updateProgress(index) {
+  progress.forEach((item, position) => {
+    if (index === position) item.setAttribute("aria-current", "step");
+    else item.removeAttribute("aria-current");
+  });
+}
+
+function show(html, stage = 2) {
+  welcome.hidden = true;
   workspace.hidden = false;
+  restart.hidden = false;
+  updateProgress(stage);
   workspace.innerHTML = html;
   const heading = workspace.querySelector("h2");
   heading.tabIndex = -1;
   heading.focus();
 }
 
-function showOptions() {
-  show(`<h2>${current.name}: three ways forward</h2><p>${current.summary}</p>
-    <div class="cards">${current.options.map(([name, level, time, tools, , summary], index) =>
-      `<article class="card"><p class="eyebrow">${level} · ${time}</p><h3>${name}</h3><p>${summary}</p>
-      <p class="small"><strong>Tools & materials</strong><br>${tools}</p><button data-option="${index}">Choose this option</button></article>`).join("")}</div>`);
+function startOver() {
+  if (photoUrl) URL.revokeObjectURL(photoUrl);
+  photoUrl = undefined;
+  photoInput.value = "";
+  note.textContent = "";
+  garment.src = garments.denim.photo;
+  garment.alt = "Folded denim jeans";
+  caption.textContent = "Denim inspiration";
+  workspace.hidden = true;
+  restart.hidden = true;
+  welcome.hidden = false;
+  updateProgress(0);
+  document.querySelector("#heading").focus();
 }
 
-document.querySelectorAll("[data-sample]").forEach(button => {
-  button.addEventListener("click", () => {
-    current = garments[button.dataset.sample];
-    if (!photoUrl) {
-      garment.src = current.photo;
-      garment.alt = current.name;
-      caption.textContent = "SAMPLE GARMENT";
-    }
-    showOptions();
-  });
+function showOptions() {
+  const back = photoUrl ? '<button class="back" data-action="goal">← Change goal</button>' : "";
+  show(`${back}<h2>Pick an idea</h2><p class="lede">${current.name} · ${current.summary}</p>
+    <div class="cards">${current.options.map(([name, level, time, , , summary], index) =>
+      `<button class="option card" data-option="${index}"><span class="option-name">${name}</span>
+      <span class="small">${summary}<br>${level} · ${time}</span><span class="arrow" aria-hidden="true">→</span></button>`).join("")}</div>`, 1);
+}
+
+function showGoal() {
+  show(`<h2>What would you like to change?</h2>
+    <p class="lede">Your photo stays in this browser. Choose a goal to see sample ideas.</p>
+    <div class="cards">
+      <button class="option card" data-sample="denim"><span class="option-name">Repair damage</span><span class="small">See ways to mend a tear.</span><span class="arrow" aria-hidden="true">→</span></button>
+      <button class="option card" data-sample="shirt"><span class="option-name">Change the fit or style</span><span class="small">See ways to refresh an intact garment.</span><span class="arrow" aria-hidden="true">→</span></button>
+    </div>`, 0);
+}
+
+function chooseSample(sample) {
+  current = garments[sample];
+  if (!photoUrl) {
+    garment.src = current.photo;
+    garment.alt = current.name;
+    caption.textContent = current.name + " · Sample";
+  }
+  showOptions();
+}
+
+restart.addEventListener("click", startOver);
+welcome.querySelectorAll("[data-sample]").forEach(button => {
+  button.addEventListener("click", () => chooseSample(button.dataset.sample));
 });
 
-document.querySelector("#photo").addEventListener("change", event => {
+photoInput.addEventListener("change", event => {
   const file = event.target.files[0];
   if (!file) return;
   const candidate = URL.createObjectURL(file);
@@ -77,9 +119,9 @@ document.querySelector("#photo").addEventListener("change", event => {
     photoUrl = candidate;
     garment.src = photoUrl;
     garment.alt = "Your uploaded garment";
-    caption.textContent = "YOUR GARMENT";
-    workspace.hidden = true;
-    note.textContent = "Photo added. Choose a sample below to explore the demo. Your photo stays in this browser.";
+    caption.textContent = "Your garment";
+    note.textContent = "";
+    showGoal();
   };
   image.onerror = () => {
     URL.revokeObjectURL(candidate);
@@ -91,7 +133,7 @@ document.querySelector("#photo").addEventListener("change", event => {
 function showChoice() {
   const [name, level, time, tools, , summary] = selected;
   show(`<button class="back" data-action="options">← All options</button><h2>${name}</h2>
-    <p>${summary}</p><p>${level} · ${time} · ${tools}</p>
+    <p class="lede">${summary}</p><p><strong>${level} · ${time}</strong><br>${tools}</p>
     <div class="actions"><button class="primary" data-action="guide">Do it myself</button>
     <button data-action="creators">Find a NYC creator</button></div>`);
 }
@@ -102,7 +144,7 @@ function showGuide() {
   show(`<button class="back" data-action="choice">← ${name}</button>
     <h2>${finished ? "Repair session complete" : name}</h2>
     <p>${finished ? "Check the finished garment for comfort before wearing it again." : tools}</p>
-    ${finished ? "" : `<article class="card"><p class="eyebrow">Step ${step + 1} of ${steps.length}</p><p>${steps[step]}</p></article>`}
+    ${finished ? "" : `<article class="card"><p class="small">Step ${step + 1} of ${steps.length}</p><p>${steps[step]}</p></article>`}
     <p class="actions">${step ? '<button data-action="previous">Previous step</button>' : ""}
     ${finished ? '<button data-action="options">Back to options</button>' : `<button class="primary" data-action="next">${step === steps.length - 1 ? "Finish guide" : "Next step"}</button>`}</p>`);
 }
@@ -111,7 +153,7 @@ function showCreators() {
   const [name, , time, , skill, summary] = selected;
   const matches = creators.filter(creator => creator.skills.includes(skill)).sort((a, b) => a.rate - b.rate);
   show(`<button class="back" data-action="choice">← ${name}</button><h2>Find a NYC creator</h2>
-    <p><strong>Project brief:</strong> ${current.name} · ${name} · ${time}. ${summary}</p>
+    <p><strong>Sample project brief:</strong> ${current.name} · ${name} · ${time}. ${summary}</p>
     <p class="small">Fictional demo profiles, matched by technique and ordered by hourly rate.</p>
     <div class="cards">${matches.map(creator => `<article class="card"><h3>${creator.name}</h3>
       <p>${creator.borough} · $${creator.rate}/hr</p><p>Matches your project’s ${skill} requirement.</p>
@@ -121,6 +163,10 @@ function showCreators() {
 workspace.addEventListener("click", event => {
   const button = event.target.closest("button");
   if (!button) return;
+  if (button.dataset.sample) {
+    chooseSample(button.dataset.sample);
+    return;
+  }
   if (button.dataset.option !== undefined) {
     selected = current.options[Number(button.dataset.option)];
     showChoice();
@@ -128,6 +174,7 @@ workspace.addEventListener("click", event => {
   }
   const actions = {
     options: showOptions,
+    goal: showGoal,
     choice: showChoice,
     creators: showCreators,
     guide() { step = 0; showGuide(); },

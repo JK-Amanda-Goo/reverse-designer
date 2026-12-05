@@ -8,25 +8,34 @@
 <script src="app.js" defer></script>
 </head>
 <body>
-<header><a href="./" class="brand">Reverse Designer<span>✳</span></a><span class="header-note">GARMENT STUDIO</span></header>
+<header><a href="./" class="brand"><span aria-hidden="true">✳</span> Reverse Designer</a><button id="restart" type="button" hidden>Start over</button></header>
 <main>
-<section class="hero" aria-labelledby="heading">
-  <div class="intro">
-    <p class="eyebrow" id="eyebrow">REPAIR · ALTER · REDESIGN</p>
-    <h1 id="heading" tabindex="-1">Wear it<br><em>again.</em></h1>
-    <p id="description">Give a garment you already own another life. Mend a tear, change the fit, or make it feel like you again.</p>
-    <div id="controls">
-      <label for="photo">Take or upload a garment photo</label>
-      <input id="photo" type="file" accept="image/*">
-      <p id="upload-note" class="small" role="status"></p>
-      <p class="small">Try a sample</p>
-      <div class="actions"><button data-sample="denim">Torn jeans</button><button data-sample="shirt">Intact shirt</button></div>
+<nav aria-label="Project progress">
+  <ol class="progress">
+    <li aria-current="step">Your garment</li>
+    <li>Choose an idea</li>
+    <li>Make it happen</li>
+  </ol>
+</nav>
+<div class="hero">
+  <div id="welcome" class="intro">
+    <h1 id="heading" tabindex="-1">Love what<br>you <em>already own.</em></h1>
+    <p class="lede">Repair a tear, change the fit, or give an old favorite a new look.</p>
+    <label class="upload primary" for="photo"><span aria-hidden="true">↗</span> Add a garment photo</label>
+    <input id="photo" type="file" accept="image/*" class="visually-hidden">
+    <p id="upload-note" class="small" role="status"></p>
+    <div class="samples">
+      <p>Try with a sample</p>
+      <div class="actions">
+        <button class="sample" data-sample="denim"><img src="denim.jpg" alt="">Torn jeans <span aria-hidden="true">→</span></button>
+        <button class="sample" data-sample="shirt"><img src="shirt.jpg" alt="">Intact shirt <span aria-hidden="true">→</span></button>
+      </div>
     </div>
   </div>
-  <figure><img id="garment" src="denim.jpg" alt="Folded denim jeans"><figcaption id="caption">DENIM / SAMPLE GARMENT</figcaption></figure>
-</section>
-<section id="workspace" aria-label="Garment options" hidden></section>
+  <section id="workspace" class="intro" aria-label="Garment project" hidden></section>
+  <figure><img id="garment" src="denim.jpg" alt="Folded denim jeans"><figcaption id="caption">Denim inspiration</figcaption></figure>
+</div>
 </main>
-<footer><span>REVERSE DESIGNER</span><span>Prototype · Sample recommendations and fictional creator profiles</span></footer>
+<footer><span>Reverse Designer</span><span>Demo · Sample ideas and fictional NYC creators</span></footer>
 </body>
 </html>
