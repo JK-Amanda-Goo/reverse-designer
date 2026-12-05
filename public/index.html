@@ -8,7 +8,7 @@
 <script src="app.js" defer></script>
 </head>
 <body>
-<header><a href="./" class="brand"><span aria-hidden="true">✳</span> Reverse Designer</a><button id="restart" type="button" hidden>Start over</button></header>
+<header><a href="./" class="brand"><span class="patch patch-brand" aria-hidden="true">✦</span> Reverse Designer</a><button id="restart" type="button" hidden>Start over</button></header>
 <main>
 <nav aria-label="Project progress" id="progress" hidden>
   <ol class="progress">
@@ -19,10 +19,14 @@
 </nav>
 <div class="hero" id="project">
   <div id="welcome" class="intro">
-    <h1 id="heading" tabindex="-1">Scan a garment</h1>
+    <div class="scan-heading">
+      <h1 id="heading" tabindex="-1">Scan a garment</h1>
+      <span class="patch patch-flower" aria-hidden="true">✦</span>
+    </div>
     <div class="capture-view">
       <video id="camera" autoplay muted playsinline hidden></video>
       <div class="viewfinder" aria-hidden="true"></div>
+      <span class="patch patch-camera" aria-hidden="true">✧</span>
       <p id="camera-status" role="status">Opening camera…</p>
     </div>
     <div class="capture-actions">

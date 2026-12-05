@@ -153,7 +153,7 @@ function startOver() {
 
 function ideaImage(index) {
   const kind = current === garments.denim ? "denim" : "shirt";
-  return `<span class="idea-image ${kind}-${index}" aria-hidden="true"><img src="${current.photo}" alt=""><span class="detail"></span></span>`;
+  return `<span class="idea-image ${kind}-${index}" aria-hidden="true"><img src="${current.photo}" alt=""><span class="detail"></span><span class="patch idea-patch">${["✦", "♥", "✿"][index]}</span></span>`;
 }
 
 function showOptions() {
@@ -235,7 +235,7 @@ function showGuide() {
   show(`<button class="back" data-action="choice">← ${name}</button>
     <h2>${finished ? "Repair session complete" : name}</h2>
     <p>${finished ? "Check the finished garment for comfort before wearing it again." : tools}</p>
-    ${finished ? "" : `<article class="card"><p class="small">Step ${step + 1} of ${steps.length}</p><p>${steps[step]}</p></article>`}
+    ${finished ? "" : `<article class="card guide-card"><span class="patch patch-guide" aria-hidden="true">✂</span><p class="small">Step ${step + 1} of ${steps.length}</p><p>${steps[step]}</p></article>`}
     <p class="actions">${step ? '<button data-action="previous">Previous step</button>' : ""}
     ${finished ? '<button data-action="options">Back to options</button>' : `<button class="primary" data-action="next">${step === steps.length - 1 ? "Finish guide" : "Next step"}</button>`}</p>`);
 }
@@ -246,7 +246,7 @@ function showCreators() {
   show(`<button class="back" data-action="choice">← ${name}</button><h2>NYC designers</h2>
     <p class="small">Demo profiles · ${skill}</p>
     <div class="cards">${matches.map(creator => `<article class="card creator">
-      <img src="portraits/${creator.portrait}" alt="">
+      <span class="portrait-frame"><img src="portraits/${creator.portrait}" alt=""><span class="patch profile-patch" aria-hidden="true">✦</span></span>
       <div><h3>${creator.name}</h3><p>${creator.borough} · $${creator.rate}/hr</p>
       <p class="small">${creator.skills.join(" · ")}</p></div></article>`).join("")}</div>`);
 }
