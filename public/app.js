@@ -402,6 +402,7 @@ function showProject() {
     <div class="selected-idea">${ideaArt(selected,ideas.indexOf(selected))}</div>
     <h3>What you’ll need</h3><ul class="supplies">${selected.tools.map(tool => `<li>${escapeHtml(tool)}</li>`).join("")}</ul>
     <button class="primary full" data-action="guide">Start guide</button>${help}`,3);
+  prepareGuideArt(selected, 0);
 }
 
 function updateGuideArt(target, entry, index) {
@@ -415,24 +416,17 @@ function updateGuideArt(target, entry, index) {
   }
 }
 
-function renderGuideArt() {
-  const target = workspace.querySelector(".guide-art");
-  if (!target || analysis.demo) return;
-  const idea = selected;
-  const index = step;
+function prepareGuideArt(idea, index) {
+  if (analysis.demo || index >= idea.steps.length) return;
   let images = guideArt.get(idea);
   if (!images) {
     images = new Map();
     guideArt.set(idea, images);
   }
   const cached = images.get(index);
-  if (cached) {
-    updateGuideArt(target, cached, index);
-    return;
-  }
+  if (cached) return cached;
   const entry = {state:"loading"};
   images.set(index, entry);
-  updateGuideArt(target, entry, index);
   const session = projectNumber;
   api("preview", {idea:{title:idea.title, steps:idea.steps}, analysis, photos,
     instructions:userInstructions(), stepIndex:index})
@@ -445,8 +439,19 @@ function renderGuideArt() {
       const visible = workspace.querySelector(".guide-art");
       if (session === projectNumber && visible && selected === idea && step === index) {
         updateGuideArt(visible, entry, index);
+        if (entry.state === "ready") prepareGuideArt(idea, index + 1);
       }
     });
+  return entry;
+}
+
+function renderGuideArt() {
+  const target = workspace.querySelector(".guide-art");
+  if (!target) return;
+  const entry = prepareGuideArt(selected, step);
+  if (!entry) return;
+  updateGuideArt(target, entry, step);
+  if (entry.state === "ready") prepareGuideArt(selected, step + 1);
 }
 
 function showGuide() {
