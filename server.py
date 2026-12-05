@@ -66,13 +66,16 @@ def handle(action, data):
             'Return JSON {"ideas":[{"title": string, "kind": "Repair"|"Alter"|"Upcycle", '
             '"time": string, "difficulty": "Easy"|"Some practice"|"More involved", "skill": string, '
             '"tools": [string], "steps": [string]}]}. Create 4–6 distinct feasible ideas balancing '
-            "repair, alteration if appropriate, and creative reuse. Do not invent damage. "
+            "repair, alteration if appropriate, and creative reuse whenever compatible with the user's goal. "
+            "User instructions are ordered oldest to newest. Honor the latest explicit constraints, "
+            "including what to make, what to preserve, and tools to avoid, in every idea. "
+            "If a general balance conflicts with the user's request, follow the request. Do not invent damage. "
             "Lead with hand-sewing and basic tools, with at most two harder projects. "
             "Use one concise instruction per step, including checking fit, seam allowance "
             "and available fabric before cutting. Include any required sewing machine in tools. "
             "Use a match skill when appropriate: patchwork, embroidery, hand sewing, "
             "alterations, machine sewing, zipper, bag making.",
-            {"analysis": data["analysis"], "notes": data.get("notes", [])}, photos,
+            {"analysis": data["analysis"], "user_instructions": data.get("instructions", [])}, photos,
         )["ideas"]
         if not 4 <= len(result) <= 6 or any(not idea.get("tools") or not idea.get("steps") for idea in result):
             raise ValueError("Invalid ideas")
@@ -84,18 +87,21 @@ def handle(action, data):
             '"analysis" object in exactly the supplied analysis format. Separate user '
             "confirmation from what can be inferred. For guide chat focus on the current step.",
             {key: value for key, value in data.items() if key in ("analysis", "selected", "step", "history", "message")},
+            data.get("photos"),
         )
     if action == "preview":
         idea = data["idea"]
         analysis = data["analysis"]
-        photo = data["photo"]
-        jpeg = base64.b64decode(photo.split(",", 1)[1], validate=True)
+        photos = data["photos"]
         boundary = uuid4().hex
         prompt = (
-            f"Create one realistic square editorial thumbnail of the finished sewing project "
-            f"{idea['title']} using the original garment pictured ({analysis['title']}). "
-            f"Show the new shape, retain recognizable fabric and color where reused, "
-            "on an ivory studio backdrop. No text, no montage."
+            f"Create one realistic square editorial thumbnail of the finished project: {idea['title']}. "
+            "The first reference photo is the garment front and the second is its back. "
+            f"Use both to preserve recognizable fabric, color, patterns, and details. "
+            f"Project plan: {json.dumps(idea['steps'], ensure_ascii=False)}. "
+            f"Confirmed garment details: {json.dumps(analysis, ensure_ascii=False)}. "
+            f"Owner preferences: {json.dumps(data.get('instructions', []), ensure_ascii=False)}. "
+            "Show the finished new object or altered garment on ivory. No people, no text, no montage."
         )
         fields = {
             "model": os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-1-mini"),
@@ -105,10 +111,13 @@ def handle(action, data):
             f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode()
             for key, value in fields.items()
         ]
-        parts.extend([
-            f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="garment.jpg"\r\n'
-            'Content-Type: image/jpeg\r\n\r\n'.encode(), jpeg, f"\r\n--{boundary}--\r\n".encode(),
-        ])
+        for side in ("front", "back"):
+            jpeg = base64.b64decode(photos[side].split(",", 1)[1], validate=True)
+            parts.extend([
+                f'--{boundary}\r\nContent-Disposition: form-data; name="image[]"; filename="{side}.jpg"\r\n'
+                'Content-Type: image/jpeg\r\n\r\n'.encode(), jpeg, b"\r\n",
+            ])
+        parts.append(f"--{boundary}--\r\n".encode())
         result = openai("images/edits", b"".join(parts), f"multipart/form-data; boundary={boundary}")
         return {"image": "data:image/png;base64," + result["data"][0]["b64_json"]}
     raise ValueError("Unknown action")

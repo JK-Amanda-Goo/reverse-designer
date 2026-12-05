@@ -261,7 +261,10 @@ async function run({title, subtitle, stage, work, done, retry, back}) {
   const controller = request = new AbortController();
   loading(title, subtitle, stage);
   try {
-    const result = await work(controller.signal);
+    const [result] = await Promise.all([
+      work(controller.signal),
+      new Promise(resolve => setTimeout(resolve, 650))
+    ]);
     if (!controller.signal.aborted) done(result);
   } catch {
     if (controller.signal.aborted) return;
@@ -290,10 +293,24 @@ analyzeButton.addEventListener("click", analyze);
 const help = '<button class="help" data-action="designers">Need help from a fashion designer?</button>';
 function chat(scope, label, placeholder, history) {
   return `<form class="chat" data-chat="${scope}">
-    <label for="chat-message">${label}</label>
-    <div class="chat-input"><input id="chat-message" name="message" maxlength="700" required placeholder="${placeholder}"><button type="submit" aria-label="Send message">↑</button></div>
-    <div class="chat-history" role="status">${history.slice(-4).map(item => `<p><strong>${escapeHtml(item.role)}:</strong> ${escapeHtml(item.text)}</p>`).join("")}</div>
+    <div class="chat-heading"><span class="patch" aria-hidden="true">✦</span><div>
+      <label for="chat-message">${label}</label>
+      <p>${scope === "analysis" ? "Tell Studio what to fix, keep, or make." : "Get help with the technique or tools."}</p>
+    </div></div>
+    <div class="chat-history" aria-live="polite">${history.slice(-6).map(item =>
+      `<p class="chat-bubble ${item.role === "You" ? "chat-user" : "chat-studio"}"><strong>${escapeHtml(item.role)}</strong>${escapeHtml(item.text)}</p>`).join("")}</div>
+    <div class="chat-input"><textarea id="chat-message" name="message" rows="2" maxlength="700" required placeholder="${placeholder}"></textarea><button type="submit" aria-label="Send message">↑</button></div>
+    <p class="chat-status small" role="status"></p>
   </form>`;
+}
+
+function saveProjectNote(message) {
+  const text = message.trim();
+  if (text && notes.at(-1)?.text !== text) notes.push({role:"You",text});
+}
+
+function userInstructions() {
+  return notes.filter(note => note.role === "You").map(note => note.text);
 }
 
 function showAnalysis() {
@@ -306,9 +323,11 @@ function showAnalysis() {
 }
 
 function findIdeas() {
+  const draft = workspace.querySelector('[data-chat="analysis"] textarea');
+  if (draft && !draft.disabled) saveProjectNote(draft.value);
   run({
-    title:"Coming up with ideas…", subtitle:"Finding repairs and new uses for your garment.", stage:2,
-    work:async signal => await live ? api("ideas",{analysis,notes,photos},signal) : [...demoIdeas].sort((a,b) => Number(a.difficulty === "More involved") - Number(b.difficulty === "More involved")),
+    title:"Designing recycling ideas…", subtitle:"Putting together repair and upcycling options.", stage:2,
+    work:async signal => await live ? api("ideas",{analysis,instructions:userInstructions(),photos},signal) : [...demoIdeas].sort((a,b) => Number(a.difficulty === "More involved") - Number(b.difficulty === "More involved")),
     done:result => { ideas = result; selected = undefined; showIdeas(); },
     retry:findIdeas, back:showAnalysis
   });
@@ -316,13 +335,18 @@ function findIdeas() {
 
 function ideaArt(idea, index) {
   const url = idea.image;
+  if (!url && !analysis.demo) {
+    const label = idea.imageError ? "Preview unavailable" : "Creating preview…";
+    return `<span class="concept concept-${index % 3} preview-placeholder" role="status"><span class="patch ${idea.imageError ? "" : "loading-patch"}" aria-hidden="true">✦</span><small>${label}</small></span>`;
+  }
   return `<span class="concept concept-${index % 3}" aria-hidden="true">${url ? `<img src="${url}" alt="">` : `<span class="patch">${escapeHtml(idea.icon || "✦")}</span>`}</span>`;
 }
 
 function showIdeas() {
   selected = undefined;
   show(`<button class="back" data-action="analysis">← Analysis</button><h2>Pick an idea</h2>
-    <p class="small">${analysis.demo ? "Demo concepts" : "Concept previews"} · Hand-sewing first</p>
+    <p class="small">${analysis.demo ? "Demo concepts · OpenAI is not configured" : "Concept previews · Hand-sewing first"}</p>
+    ${!analysis.demo && userInstructions().length ? `<p class="idea-intent small"><strong>Your latest note</strong> ${escapeHtml(userInstructions().at(-1))}</p>` : ""}
     <div class="ideas">${ideas.map((idea,index) => `<button class="idea" data-option="${index}">${ideaArt(idea,index)}
       <span class="idea-meta"><small>${escapeHtml(idea.kind)}</small><strong>${escapeHtml(idea.title)}</strong>
       <small>${escapeHtml(idea.difficulty)} · ${escapeHtml(idea.time)}</small></span></button>`).join("")}</div>${help}`,2);
@@ -335,7 +359,8 @@ function renderPreviews() {
   if (workspace.querySelector(".ideas")) {
     ideas.forEach((idea,index) => {
       if (idea.imageError) {
-        workspace.querySelector(`[data-option="${index}"] .concept`)?.setAttribute("title", "Preview unavailable");
+        const target = workspace.querySelector(`[data-option="${index}"] .concept`);
+        if (target) target.outerHTML = ideaArt(idea,index);
       }
     });
     const failed = ideas.some(idea => idea.imageError);
@@ -350,7 +375,7 @@ function renderPreviews() {
   for (const idea of ideas) {
     if (idea.image || idea.imageError || pendingArt.has(idea)) continue;
     pendingArt.add(idea);
-    api("preview",{idea, analysis, photo:photos.front}).then(result => {
+    api("preview",{idea, analysis, photos, instructions:userInstructions()}).then(result => {
       if (session !== projectNumber || !ideas.includes(idea)) return;
       if (!/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(result.image)) throw Error("Invalid image");
       idea.image = result.image;
@@ -361,6 +386,10 @@ function renderPreviews() {
     }).catch(() => {
       if (session !== projectNumber || !ideas.includes(idea)) return;
       idea.imageError = true;
+      if (selected === idea) {
+        const target = workspace.querySelector(".selected-idea .concept");
+        if (target) target.outerHTML = ideaArt(idea,ideas.indexOf(idea));
+      }
       renderPreviews();
     }).finally(() => pendingArt.delete(idea));
   }
@@ -440,15 +469,18 @@ workspace.addEventListener("submit", async event => {
   if (!message) return;
   const isGuide = form.dataset.chat === "guide";
   const history = isGuide ? guideChat : notes;
-  const status = form.querySelector(".chat-history");
+  const status = form.querySelector(".chat-status");
   const button = form.querySelector("button");
+  const prior = [...history];
+  if (!isGuide) saveProjectNote(message);
   input.disabled = button.disabled = true;
   status.textContent = "Thinking…";
   try {
-    const result = (await live) ? await api("chat", {analysis, selected:isGuide ? {...selected, image:undefined} : null, step, history, message}) :
-      {reply:isGuide ? "Demo tip: pin and test the stitch on a scrap before working on the garment." : "Saved with this project."};
+    const result = (await live) ? await api("chat", {analysis, selected:isGuide ? {...selected, image:undefined} : null, step, history:prior, message, photos}) :
+      {reply:isGuide ? "Demo tip: pin and test the stitch on a scrap before working on the garment." : "Note saved. This preview uses sample ideas until OpenAI is configured."};
     if (!form.isConnected || workspace.hidden) return;
-    history.push({role:"You",text:message},{role:"Studio",text:result.reply});
+    if (isGuide) history.push({role:"You",text:message});
+    history.push({role:"Studio",text:result.reply});
     if (!isGuide && result.analysis) analysis = result.analysis;
     (isGuide ? showGuide : showAnalysis)();
     workspace.querySelector("#chat-message").focus();
