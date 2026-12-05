@@ -1,35 +1,5 @@
-const garments = {
-  denim: {
-    name: "Torn jeans",
-    photo: "denim.jpg",
-    summary: "Sample scenario: a knee tear with sturdy fabric around it. A patch can reinforce the area.",
-    options: [
-      ["Hidden reinforcement", "Intermediate", "45–75 min", "Denim scrap, matching thread, needle, pins", "denim repair", "Support the tear from inside with matching denim.", ["Turn the leg inside out and place a patch that extends beyond the tear.", "Pin through the patch and the damaged layer only.", "Stitch around the patch edge, then secure loose edges of the tear to the patch.", "Turn the jeans right side out and gently flex the knee to check the stitching."]],
-      ["Contrast patch", "Beginner", "30–60 min", "Woven scrap, thread, needle, pins", "patchwork", "Make the repair a visible detail with a contrasting fabric.", ["Choose a sturdy woven scrap and fold its edges under.", "Pin it over the tear with overlap on all sides.", "Hand-stitch around the folded edge, avoiding the back of the leg.", "Remove the pins and check that the edges stay flat when you bend the knee."]],
-      ["Embroidered patch", "Intermediate", "60–120 min", "Denim scrap, embroidery thread, needle", "embroidery", "Reinforce the tear and frame it with decorative stitches.", ["Pin a denim patch behind the tear.", "Stitch around the patch to anchor it to sound fabric.", "Mark a simple design and follow it with short running stitches.", "Tie off the thread inside and check that the knee still bends comfortably."]]
-    ]
-  },
-  shirt: {
-    name: "Intact shirt",
-    photo: "shirt.jpg",
-    summary: "Sample scenario: a wearable button-down ready for a fit or style update.",
-    options: [
-      ["Shorten the sleeves", "Intermediate", "60–90 min", "Measuring tape, chalk, pins, sewing machine", "alterations", "Turn long sleeves into a relaxed short-sleeve fit.", ["Try on the shirt and mark the desired finished length.", "Pin both sleeves to that length and check that they match.", "Mark a cut line below the finished length with enough fabric for a double-fold hem.", "Fold, press, and stitch each hem, then check the fit."]],
-      ["Swap the buttons", "Beginner", "20–40 min", "Replacement buttons, needle, thread", "hand sewing", "Refresh the shirt with a set of contrasting buttons.", ["Test one replacement button in an existing buttonhole.", "Remove the old buttons and mark their original positions.", "Sew the replacements at the marks, leaving enough slack for the fabric beneath.", "Button the shirt and check that the front lies flat."]],
-      ["Add a patch pocket", "Intermediate", "45–90 min", "Woven scrap, chalk, pins, thread", "patchwork", "Use leftover fabric to add a contrasting chest pocket.", ["Cut a pocket shape, allowing extra fabric for folded edges.", "Fold and stitch the top edge first.", "Press the remaining edges under and pin the pocket in place.", "Stitch the sides and bottom, leaving the top open."]]
-    ]
-  }
-};
-
-const creators = [
-  { portrait:"mina.jpg", name:"Mina Park", borough:"Brooklyn", rate:32, skills:["denim repair","patchwork","embroidery"] },
-  { portrait:"jules.jpg", name:"Jules Rivera", borough:"Manhattan", rate:42, skills:["alterations","hand sewing","patchwork"] },
-  { portrait:"sam.jpg", name:"Sam Ortiz", borough:"Queens", rate:26, skills:["hand sewing","patchwork","denim repair"] }
-];
-
 const workspace = document.querySelector("#workspace");
-const garment = document.querySelector("#garment");
-const caption = document.querySelector("#caption");
+
 const note = document.querySelector("#upload-note");
 const welcome = document.querySelector("#welcome");
 const restart = document.querySelector("#restart");
@@ -41,10 +11,25 @@ const garmentPreview = document.querySelector("#garment-preview");
 const progressNav = document.querySelector("#progress");
 const project = document.querySelector("#project");
 const photoInput = document.querySelector("#photo");
-let current = garments.denim;
-let photoUrl;
+const analyzeButton = document.querySelector("#analyze");
+const slots = [...document.querySelectorAll("[data-side]")];
+const sides = ["front", "back"];
+const photos = {};
+let activeSide = "front";
+let analysis;
+let ideas = [];
 let selected;
 let step = 0;
+let request;
+let returnFromMatches;
+let notes = [];
+let guideChat = [];
+let proposals = new Set();
+let projectNumber = 0;
+const live = fetch("/api/status").then(response => response.json()).then(data => !!data.live).catch(() => false);
+live.then(enabled => {
+  document.querySelector("#photo-disclosure").hidden = !enabled;
+});
 let cameraStream;
 let cameraAttempt = 0;
 let openingCamera = false;
@@ -98,9 +83,10 @@ shutter.addEventListener("click", () => {
   canvas.width = camera.videoWidth;
   canvas.height = camera.videoHeight;
   canvas.getContext("2d").drawImage(camera, 0, 0);
+  const side = activeSide;
   const attempt = ++photoAttempt;
   canvas.toBlob(photo => {
-    if (photo && attempt === photoAttempt && !welcome.hidden) showPhoto(photo);
+    if (photo && attempt === photoAttempt && !welcome.hidden) showPhoto(photo, side);
   }, "image/jpeg", .9);
 });
 
@@ -109,170 +95,324 @@ window.addEventListener("pageshow", event => {
   if (event.persisted && !welcome.hidden) openCamera();
 });
 
-function updateProgress(index) {
-  progress.forEach((item, position) => {
-    if (index === position) item.setAttribute("aria-current", "step");
-    else item.removeAttribute("aria-current");
-  });
-}
+const designers = [
+  {id:"mina", name:"Mina Park", location:"Brooklyn", rate:32, skills:["patchwork","embroidery","hand sewing"], work:"Embroidered denim and reclaimed-fabric patchwork", portfolio:"denim.jpg"},
+  {id:"jules", name:"Jules Rivera", location:"Manhattan", rate:42, skills:["alterations","machine sewing","zipper"], work:"Refitted shirts and reconstructed zip pouches", portfolio:"shirt.jpg"},
+  {id:"sam", name:"Sam Ortiz", location:"Queens", rate:26, skills:["hand sewing","patchwork","bag making"], work:"Hand-stitched bags and home textiles", portfolio:"denim.jpg"}
+];
 
-function show(html, stage = 2) {
-  stopCamera();
-  welcome.hidden = true;
-  garmentPreview.hidden = false;
-  project.classList.add("has-garment");
-  progressNav.hidden = false;
-  workspace.hidden = false;
-  restart.hidden = false;
-  updateProgress(stage);
-  workspace.innerHTML = html;
-  const heading = workspace.querySelector("h2");
-  heading.tabIndex = -1;
-  heading.focus();
-}
+const demoIdeas = [
+  {title:"Visible mending", kind:"Repair", icon:"🩹", time:"25–45 min", difficulty:"Easy", skill:"patchwork", tools:["Needle and thread","Scissors","Scrap of compatible fabric"], steps:["Check that there is a small tear and the surrounding fabric is sturdy. If the garment is intact, choose another idea.","Cut a scrap that overlaps the tear by at least 1 cm on all sides.","Pin the scrap behind the tear and hand-stitch through one garment layer.","Remove the pins and gently flex the repair to check it holds."]},
+  {title:"Reinforce a seam", kind:"Repair", icon:"🧵", time:"20–40 min", difficulty:"Easy", skill:"hand sewing", tools:["Needle and matching thread","Pins","Scissors"], steps:["Find an open or loose seam. Turn the garment inside out and check that the fabric itself is sound.","Align and pin the original seam allowance.","Backstitch along the existing seam line, overlapping intact stitches at each end.","Tie off the thread and check that the repaired seam lies flat."]},
+  {title:"Refresh the fit", kind:"Alter", icon:"✂", time:"45–90 min", difficulty:"More involved", skill:"alterations", tools:["Pins","Measuring tape","Chalk","Sewing machine"], steps:["Try on the garment and pin the desired length or fit.","Check both sides and test your movement before marking the change.","Mark a seam allowance before cutting. Test the stitch on a scrap.","Sew along the new line and try the garment on again."]},
+  {title:"Patch pocket", kind:"Upcycle", icon:"👕", time:"35–60 min", difficulty:"Easy", skill:"hand sewing", tools:["Needle and thread","Scissors","Fabric scrap","Pins"], steps:["Choose a sturdy scrap and mark a pocket shape with room to fold the edges.","Fold and stitch the top edge first.","Pin the remaining edges under and place the pocket on one layer of the garment.","Sew around the sides and bottom, leaving the top open."]},
+  {title:"Soft cushion cover", kind:"Upcycle", icon:"▰", time:"60–90 min", difficulty:"Some practice", skill:"hand sewing", tools:["Needle and thread","Scissors","Measuring tape","Cushion insert"], steps:["Measure the cushion and confirm the garment has two large usable panels.","Mark both panels with seam allowance before cutting.","Place right sides together and stitch around three sides.","Turn right side out, fit the insert, and close the final edge."]},
+  {title:"Drawstring pouch", kind:"Upcycle", icon:"👝", time:"40–70 min", difficulty:"Some practice", skill:"bag making", tools:["Needle and thread","Scissors","Cord","Safety pin"], steps:["Check that the fabric can hold the intended contents and mark two matching panels.","Fold and stitch a channel at the top of each panel.","Sew the sides and bottom below the channels, with right sides together.","Turn the pouch right side out and thread the cord through the channels."]}
+];
 
-function startOver() {
-  if (photoUrl) URL.revokeObjectURL(photoUrl);
-  photoUrl = undefined;
-  photoAttempt++;
-  photoInput.value = "";
-  garmentPreview.hidden = true;
-  project.classList.remove("has-garment");
-  progressNav.hidden = true;
-  note.textContent = "";
-  garment.src = garments.denim.photo;
-  garment.alt = "Folded denim jeans";
-  caption.textContent = "Denim inspiration";
-  workspace.hidden = true;
-  restart.hidden = true;
-  welcome.hidden = false;
-  updateProgress(0);
-  document.querySelector("#heading").focus();
-  openCamera();
-}
+const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char =>
+  ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[char]);
 
-function ideaImage(index) {
-  const kind = current === garments.denim ? "denim" : "shirt";
-  return `<span class="idea-image ${kind}-${index}" aria-hidden="true"><img src="${current.photo}" alt=""><span class="detail"></span><span class="patch idea-patch">${["✦", "♥", "✿"][index]}</span></span>`;
-}
-
-function showOptions() {
-  const back = photoUrl ? '<button class="back" data-action="goal">← Change goal</button>' : "";
-  show(`${back}<h2>Pick an idea</h2><p class="small">Illustrated sample ideas</p>
-    <div class="ideas">${current.options.map(([name, level, time], index) =>
-      `<button class="idea" data-option="${index}">${ideaImage(index)}
-      <span class="idea-meta"><strong>${name}</strong><small>${level} · ${time}</small></span></button>`).join("")}</div>`, 1);
-}
-
-function showGoal() {
-  show(`<h2>What would you like to change?</h2>
-    <p class="lede">Your photo stays in this browser. Choose a goal to see sample ideas.</p>
-    <div class="cards">
-      <button class="option card" data-sample="denim"><span class="option-name">Repair damage</span><span class="small">See ways to mend a tear.</span><span class="arrow" aria-hidden="true">→</span></button>
-      <button class="option card" data-sample="shirt"><span class="option-name">Change the fit or style</span><span class="small">See ways to refresh an intact garment.</span><span class="arrow" aria-hidden="true">→</span></button>
-    </div>`, 0);
-}
-
-function chooseSample(sample) {
-  photoAttempt++;
-  current = garments[sample];
-  if (!photoUrl) {
-    garment.src = current.photo;
-    garment.alt = current.name;
-    caption.textContent = current.name + " · Sample";
+function displaySide(side) {
+  activeSide = side;
+  for (const slot of slots) {
+    const name = slot.dataset.side;
+    slot.setAttribute("aria-pressed", String(side === name));
+    const art = slot.querySelector(".slot-art");
+    art.innerHTML = photos[name] ? `<img src="${photos[name]}" alt="">` : "＋";
   }
-  showOptions();
+  shutter.setAttribute("aria-label", `Take ${side} photo`);
+  document.querySelector(".upload").setAttribute("aria-label", `Upload ${side} photo`);
+  analyzeButton.disabled = !sides.every(name => photos[name]);
 }
 
-restart.addEventListener("click", startOver);
-welcome.querySelectorAll("[data-sample]").forEach(button => {
-  button.addEventListener("click", () => chooseSample(button.dataset.sample));
-});
-
-function showPhoto(file) {
+function showPhoto(file, side = activeSide) {
   const attempt = ++photoAttempt;
-  const candidate = URL.createObjectURL(file);
+  const url = URL.createObjectURL(file);
   const image = new Image();
   image.onload = () => {
-    if (attempt !== photoAttempt) {
-      URL.revokeObjectURL(candidate);
-      return;
-    }
-    if (photoUrl) URL.revokeObjectURL(photoUrl);
-    photoUrl = candidate;
-    garment.src = photoUrl;
-    garment.alt = "Your uploaded garment";
-    caption.textContent = "Your garment";
+    URL.revokeObjectURL(url);
+    if (attempt !== photoAttempt) return;
+    const scale = Math.min(1, 1200 / Math.max(image.width, image.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+    photos[side] = canvas.toDataURL("image/jpeg", .84);
     note.textContent = "";
-    showGoal();
+    displaySide(sides.find(name => !photos[name]) || side);
   };
   image.onerror = () => {
-    URL.revokeObjectURL(candidate);
+    URL.revokeObjectURL(url);
     if (attempt === photoAttempt) note.textContent = "Try a JPG, PNG, or WebP photo.";
   };
-  image.src = candidate;
+  image.src = url;
 }
 
+slots.forEach(slot => slot.addEventListener("click", () => displaySide(slot.dataset.side)));
 photoInput.addEventListener("change", () => {
   const file = photoInput.files[0];
   photoInput.value = "";
   if (file) showPhoto(file);
 });
 
-function showChoice() {
-  const [name, level, time, tools] = selected;
-  show(`<button class="back" data-action="options">← All options</button><h2>${name}</h2>
-    <div class="selected-idea">${ideaImage(current.options.indexOf(selected))}</div>
-    <p class="small">${level} · ${time}</p>
-    <details><summary>Tools &amp; materials</summary><p>${tools}</p></details>
-    <div class="actions"><button class="primary" data-action="guide"><span aria-hidden="true">✂</span> Do it myself</button>
-    <button data-action="creators"><span aria-hidden="true">⌖</span> Find a NYC creator</button></div>`);
+function show(html, stage) {
+  stopCamera();
+  welcome.hidden = true;
+  project.classList.add("has-garment");
+  progressNav.hidden = false;
+  workspace.hidden = false;
+  restart.hidden = false;
+  progress.forEach((item, i) => i === stage ? item.setAttribute("aria-current","step") : item.removeAttribute("aria-current"));
+  garmentPreview.hidden = stage !== 1;
+  workspace.innerHTML = html;
+  workspace.dataset.stage = stage;
+  const heading = workspace.querySelector("h2");
+  heading.tabIndex = -1;
+  heading.focus();
+}
+
+function showCapture(clear = false) {
+  request?.abort();
+  request = undefined;
+  projectNumber++;
+  matchAttempt++;
+  photoAttempt++;
+  if (clear) {
+    for (const side of sides) delete photos[side];
+    proposals.clear();
+  }
+  analysis = undefined;
+  ideas = [];
+  selected = undefined;
+  notes = [];
+  guideChat = [];
+  welcome.hidden = false;
+  workspace.hidden = true;
+  garmentPreview.hidden = true;
+  progressNav.hidden = true;
+  restart.hidden = true;
+  project.classList.remove("has-garment");
+  displaySide("front");
+  document.querySelector("#heading").focus();
+  openCamera();
+}
+restart.addEventListener("click", () => showCapture(true));
+
+async function api(action, data, signal) {
+  const response = await fetch("/api/" + action, {
+    method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data), signal
+  });
+  if (!response.ok) throw Error("Request failed");
+  return response.json();
+}
+
+function loading(title, subtitle, stage) {
+  show(`<div class="loading" role="status"><span class="patch loading-patch" aria-hidden="true">✦</span>
+    <h2>${title}</h2><p>${subtitle}</p></div>`, stage);
+}
+
+async function run({title, subtitle, stage, work, done, retry, back}) {
+  request?.abort();
+  const controller = request = new AbortController();
+  loading(title, subtitle, stage);
+  try {
+    const result = await work(controller.signal);
+    if (!controller.signal.aborted) done(result);
+  } catch {
+    if (controller.signal.aborted) return;
+    show('<h2>Let’s try again</h2><p>We couldn’t finish this step. Your project is still here.</p><div class="actions"><button class="primary" data-retry>Try again</button><button data-return>Go back</button></div>', stage);
+    workspace.querySelector("[data-retry]").onclick = retry;
+    workspace.querySelector("[data-return]").onclick = back;
+  }
+}
+
+async function analyze() {
+  if (!sides.every(side => photos[side])) return;
+  garmentPreview.innerHTML = sides.map(side => `<figure><img src="${photos[side]}" alt="${side} of garment"><figcaption>${side}</figcaption></figure>`).join("");
+  await run({
+    title:"Analyzing your garment…", subtitle:"Checking shape, fabric, and details.", stage:1,
+    work:async signal => await live ? api("analyze", {photos}, signal) : {
+      title:"Your garment", demo:true, details:[
+        {label:"Shape", value:"Front and back ready", note:"Tell us the garment type or anything about its fit."},
+        {label:"Main fabric", value:"Needs confirmation", note:"A care label can confirm the fiber content."},
+        {label:"Details", value:"Add what you can see", note:"Mention lining, fasteners, or worn areas to guide the project."}]
+    },
+    done:result => { analysis = result; showAnalysis(); }, retry:analyze, back:() => showCapture()
+  });
+}
+analyzeButton.addEventListener("click", analyze);
+
+const help = '<button class="help" data-action="designers">Need help from a fashion designer?</button>';
+function chat(scope, label, placeholder, history) {
+  return `<form class="chat" data-chat="${scope}">
+    <label for="chat-message">${label}</label>
+    <div class="chat-input"><input id="chat-message" name="message" maxlength="700" required placeholder="${placeholder}"><button type="submit" aria-label="Send message">↑</button></div>
+    <div class="chat-history" role="status">${history.slice(-4).map(item => `<p><strong>${escapeHtml(item.role)}:</strong> ${escapeHtml(item.text)}</p>`).join("")}</div>
+  </form>`;
+}
+
+function showAnalysis() {
+  show(`<button class="back" data-action="capture">← Photos</button><h2>${escapeHtml(analysis.title)}</h2>
+    ${analysis.demo ? '<p class="small">Demo mode · Add details below to describe your garment.</p>' : ""}
+    <div class="analysis-list">${analysis.details.map(detail => `<details class="card"><summary>
+    <strong>${escapeHtml(detail.label)}</strong><span>${escapeHtml(detail.value)}</span></summary><p>${escapeHtml(detail.note)}</p></details>`).join("")}</div>
+    ${chat("analysis","Correct a detail or share your goal","e.g. It’s fleece. Keep the zipper.",notes)}
+    <button class="primary full" data-action="ideas">Find repair &amp; redesign ideas</button>${help}`,1);
+}
+
+function findIdeas() {
+  run({
+    title:"Coming up with ideas…", subtitle:"Finding repairs and new uses for your garment.", stage:2,
+    work:async signal => await live ? api("ideas",{analysis,notes,photos},signal) : [...demoIdeas].sort((a,b) => Number(a.difficulty === "More involved") - Number(b.difficulty === "More involved")),
+    done:result => { ideas = result; selected = undefined; showIdeas(); },
+    retry:findIdeas, back:showAnalysis
+  });
+}
+
+function ideaArt(idea, index) {
+  const url = idea.image;
+  return `<span class="concept concept-${index % 3}" aria-hidden="true">${url ? `<img src="${url}" alt="">` : `<span class="patch">${escapeHtml(idea.icon || "✦")}</span>`}</span>`;
+}
+
+function showIdeas() {
+  selected = undefined;
+  show(`<button class="back" data-action="analysis">← Analysis</button><h2>Pick an idea</h2>
+    <p class="small">${analysis.demo ? "Demo concepts" : "Concept previews"} · Hand-sewing first</p>
+    <div class="ideas">${ideas.map((idea,index) => `<button class="idea" data-option="${index}">${ideaArt(idea,index)}
+      <span class="idea-meta"><small>${escapeHtml(idea.kind)}</small><strong>${escapeHtml(idea.title)}</strong>
+      <small>${escapeHtml(idea.difficulty)} · ${escapeHtml(idea.time)}</small></span></button>`).join("")}</div>${help}`,2);
+  if (!analysis.demo) renderPreviews();
+}
+
+const pendingArt = new WeakSet();
+function renderPreviews() {
+  const session = projectNumber;
+  if (workspace.querySelector(".ideas")) {
+    ideas.forEach((idea,index) => {
+      if (idea.imageError) {
+        workspace.querySelector(`[data-option="${index}"] .concept`)?.setAttribute("title", "Preview unavailable");
+      }
+    });
+    const failed = ideas.some(idea => idea.imageError);
+    if (failed && !workspace.querySelector("[data-action='retry-art']")) {
+      const button = document.createElement("button");
+      button.dataset.action = "retry-art";
+      button.className = "help";
+      button.textContent = "Retry missing previews";
+      workspace.append(button);
+    }
+  }
+  for (const idea of ideas) {
+    if (idea.image || idea.imageError || pendingArt.has(idea)) continue;
+    pendingArt.add(idea);
+    api("preview",{idea, analysis, photo:photos.front}).then(result => {
+      if (session !== projectNumber || !ideas.includes(idea)) return;
+      if (!/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(result.image)) throw Error("Invalid image");
+      idea.image = result.image;
+      const index = ideas.indexOf(idea);
+      const target = workspace.querySelector(`[data-option="${index}"] .concept`) ||
+        (selected === idea ? workspace.querySelector(".selected-idea .concept") : null);
+      if (target) target.outerHTML = ideaArt(idea,index);
+    }).catch(() => {
+      if (session !== projectNumber || !ideas.includes(idea)) return;
+      idea.imageError = true;
+      renderPreviews();
+    }).finally(() => pendingArt.delete(idea));
+  }
+}
+
+function showProject() {
+  show(`<button class="back" data-action="list">← Ideas</button><h2>${escapeHtml(selected.title)}</h2>
+    <div class="selected-idea">${ideaArt(selected,ideas.indexOf(selected))}</div>
+    <h3>What you’ll need</h3><ul class="supplies">${selected.tools.map(tool => `<li>${escapeHtml(tool)}</li>`).join("")}</ul>
+    <button class="primary full" data-action="guide">Start guide</button>${help}`,3);
 }
 
 function showGuide() {
-  const [name, , , tools, , , steps] = selected;
-  const finished = step === steps.length;
-  show(`<button class="back" data-action="choice">← ${name}</button>
-    <h2>${finished ? "Repair session complete" : name}</h2>
-    <p>${finished ? "Check the finished garment for comfort before wearing it again." : tools}</p>
-    ${finished ? "" : `<article class="card guide-card"><span class="patch patch-guide" aria-hidden="true">✂</span><p class="small">Step ${step + 1} of ${steps.length}</p><p>${steps[step]}</p></article>`}
-    <p class="actions">${step ? '<button data-action="previous">Previous step</button>' : ""}
-    ${finished ? '<button data-action="options">Back to options</button>' : `<button class="primary" data-action="next">${step === steps.length - 1 ? "Finish guide" : "Next step"}</button>`}</p>`);
+  const finished = step === selected.steps.length;
+  show(`<button class="back" data-action="project">← Supplies</button><h2>${finished ? "Project complete" : escapeHtml(selected.title)}</h2>
+    ${finished ? '<p>Check the seams and fit before putting your project to use.</p>' : `<article class="card guide-card">
+      <span class="patch patch-guide" aria-hidden="true">✂</span><p class="small">Step ${step+1} of ${selected.steps.length}</p>
+      <p>${escapeHtml(selected.steps[step])}</p></article>${chat("guide","Ask about this step","e.g. Can I sew this by hand?",guideChat)}`}
+    <div class="actions">${step > 0 ? '<button data-action="previous">Back a step</button>' : ""}
+    ${finished ? '<button class="primary" data-action="list">Back to ideas</button>' : `<button class="primary" data-action="next">${step+1 === selected.steps.length ? "Finish guide" : "Next step"}</button>`}</div>${help}`,3);
 }
 
-function showCreators() {
-  const [name, , , , skill] = selected;
-  const matches = creators.filter(creator => creator.skills.includes(skill)).sort((a, b) => a.rate - b.rate);
-  show(`<button class="back" data-action="choice">← ${name}</button><h2>NYC designers</h2>
-    <p class="small">Demo profiles · ${skill}</p>
-    <div class="cards">${matches.map(creator => `<article class="card creator">
-      <span class="portrait-frame"><img src="portraits/${creator.portrait}" alt=""><span class="patch profile-patch" aria-hidden="true">✦</span></span>
-      <div><h3>${creator.name}</h3><p>${creator.borough} · $${creator.rate}/hr</p>
-      <p class="small">${creator.skills.join(" · ")}</p></div></article>`).join("")}</div>`);
+function showMatches() {
+  const terms = [selected?.skill, analysis.title, ...analysis.details.map(detail => detail.value), ...notes.filter(note => note.role === "You").map(note=>note.text)].join(" ").toLowerCase();
+  const ranked = designers.map(designer => ({...designer, relevant:designer.skills.filter(skill => terms.includes(skill))}))
+    .sort((a,b) => b.relevant.length-a.relevant.length || a.rate-b.rate);
+  show(`<button class="back" data-action="return">← Back to project</button><h2>NYC designers</h2><p class="small">Fictional profiles</p>
+    <div id="proposal-status" role="status"></div>
+    <div class="cards">${ranked.map(person => `<article class="card designer-card"><div class="creator">
+    <span class="portrait-frame"><img src="portraits/${person.id}.jpg" alt=""><span class="patch profile-patch" aria-hidden="true">✦</span></span>
+    <div><h3>${person.name}</h3><p>${person.location} · $${person.rate}/hr</p>
+    <p class="small">${escapeHtml(person.relevant.length ? person.relevant.join(" · ") : person.skills.slice(0,2).join(" · "))}</p></div></div>
+    <p class="small">${person.work}</p><img class="portfolio" src="${person.portfolio}" alt="Illustrative portfolio"><button class="primary full" data-proposal="${person.id}" ${proposals.has(`${selected?.title || "garment"}:${person.id}`) ? "disabled" : ""}>Suggest work</button></article>`).join("")}</div>`,Number(workspace.dataset.stage));
 }
 
 workspace.addEventListener("click", event => {
   const button = event.target.closest("button");
   if (!button) return;
-  if (button.dataset.sample) {
-    chooseSample(button.dataset.sample);
+  if (button.dataset.option !== undefined) {
+    selected = ideas[Number(button.dataset.option)];
+    step = 0;
+    guideChat = [];
+    showProject();
     return;
   }
-  if (button.dataset.option !== undefined) {
-    selected = current.options[Number(button.dataset.option)];
-    showChoice();
+  if (button.dataset.proposal) {
+    proposals.add(`${selected?.title || "garment"}:${button.dataset.proposal}`);
+    button.disabled = true;
+    button.textContent = "Suggested";
+    document.querySelector("#proposal-status").textContent = "Demo · Proposal is sent. You’ll be notified if they accept!";
     return;
   }
   const actions = {
-    options: showOptions,
-    goal: showGoal,
-    choice: showChoice,
-    creators: showCreators,
-    guide() { step = 0; showGuide(); },
-    previous() { step--; showGuide(); },
-    next() { step++; showGuide(); }
+    capture:() => showCapture(), analysis:showAnalysis, ideas:findIdeas, list:showIdeas, project:showProject,
+    guide:() => {step=0; showGuide();}, previous:() => {step--; showGuide();}, next:() => {step++; showGuide();},
+    designers:() => {
+      const stage = Number(workspace.dataset.stage);
+      returnFromMatches = stage === 1 ? showAnalysis : stage === 2 ? showIdeas :
+        workspace.querySelector(".guide-card, .chat, [data-action='previous']") ? showGuide : showProject;
+      loading("Finding designers…","Looking for skills that fit your project.",stage);
+      const session = ++matchAttempt;
+      setTimeout(() => { if (session === matchAttempt && !workspace.hidden) showMatches(); }, 350);
+    },
+    return:() => returnFromMatches(),
+    "retry-art":() => {for (const idea of ideas) idea.imageError=false; showIdeas();}
   };
   actions[button.dataset.action]?.();
 });
+let matchAttempt = 0;
 
+workspace.addEventListener("submit", async event => {
+  const form = event.target.closest("form[data-chat]");
+  if (!form) return;
+  event.preventDefault();
+  const input = form.elements.message;
+  const message = input.value.trim();
+  if (!message) return;
+  const isGuide = form.dataset.chat === "guide";
+  const history = isGuide ? guideChat : notes;
+  const status = form.querySelector(".chat-history");
+  const button = form.querySelector("button");
+  input.disabled = button.disabled = true;
+  status.textContent = "Thinking…";
+  try {
+    const result = (await live) ? await api("chat", {analysis, selected:isGuide ? {...selected, image:undefined} : null, step, history, message}) :
+      {reply:isGuide ? "Demo tip: pin and test the stitch on a scrap before working on the garment." : "Saved with this project."};
+    if (!form.isConnected || workspace.hidden) return;
+    history.push({role:"You",text:message},{role:"Studio",text:result.reply});
+    if (!isGuide && result.analysis) analysis = result.analysis;
+    (isGuide ? showGuide : showAnalysis)();
+    workspace.querySelector("#chat-message").focus();
+  } catch {
+    status.textContent = "Couldn’t send. Try again.";
+    input.disabled = button.disabled = false;
+  }
+});
+
+displaySide("front");
 openCamera();

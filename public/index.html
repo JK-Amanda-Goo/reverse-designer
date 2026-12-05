@@ -13,6 +13,7 @@
 <nav aria-label="Project progress" id="progress" hidden>
   <ol class="progress">
     <li aria-current="step">Garment</li>
+    <li>Analysis</li>
     <li>Ideas</li>
     <li>Make it</li>
   </ol>
@@ -35,16 +36,15 @@
       <input id="photo" type="file" accept="image/*" class="visually-hidden">
     </div>
     <p id="upload-note" class="small" role="status"></p>
-    <div class="samples">
-      <p>Try with a sample</p>
-      <div class="actions">
-        <button class="sample" data-sample="denim"><img src="denim.jpg" alt="">Torn jeans <span aria-hidden="true">→</span></button>
-        <button class="sample" data-sample="shirt"><img src="shirt.jpg" alt="">Intact shirt <span aria-hidden="true">→</span></button>
-      </div>
+    <div class="photo-slots" aria-label="Garment sides">
+      <button type="button" data-side="front" aria-pressed="true"><span class="slot-art" aria-hidden="true">＋</span>Front</button>
+      <button type="button" data-side="back" aria-pressed="false"><span class="slot-art" aria-hidden="true">＋</span>Back</button>
     </div>
+    <button id="analyze" class="primary full" disabled>Analyze the garment</button>
+    <p id="photo-disclosure" class="small" hidden>Photos are sent to OpenAI for analysis and concept previews.</p>
   </div>
   <section id="workspace" class="intro" aria-label="Garment project" hidden></section>
-  <figure id="garment-preview" hidden><img id="garment" src="denim.jpg" alt="Folded denim jeans"><figcaption id="caption">Denim inspiration</figcaption></figure>
+  <div id="garment-preview" class="photo-pair" hidden></div>
 </div>
 </main>
 <footer><span>Reverse Designer</span><span>Demo · Sample ideas and fictional NYC creators</span></footer>

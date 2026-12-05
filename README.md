@@ -12,8 +12,8 @@ Creator recommendations consider the skills the project requires, experience wit
 
 ## Run the prototype
 
-Run `python3 -m http.server 3000 --directory public` and open `http://localhost:3000`.
+Run `python3 server.py` and open `http://localhost:3000`. Capture or upload a front and back photo, then follow the analysis, ideas, guide, and designer flow.
 
-Choose **Torn jeans** to explore repairs or **Intact shirt** to explore fit and style changes. Each option leads to a DIY guide and a list of fictional NYC creators filtered by technique. Photo previews stay in the browser. The prototype uses preset scenarios and has no OpenAI API dependency.
+Set `OPENAI_API_KEY` in the server environment to enable photo analysis, contextual chat, and generated concept previews. Optional overrides are `OPENAI_TEXT_MODEL` and `OPENAI_IMAGE_MODEL`. Without a key the app shows labeled demo analysis and ideas. Designer profiles and proposals are simulated and do not contact anyone.
 
-Sample garment photography via [Unsplash](https://unsplash.com/).
+Sample garment and profile photography via [Unsplash](https://unsplash.com/).
