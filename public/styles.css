@@ -189,6 +189,11 @@ h1,h2,h3 { font-family:"Bricolage Grotesque",system-ui,sans-serif; font-weight:7
 .chat-history { font-size:13px; }
 .chat-history p { margin:6px 0; }
 .help { display:block; margin:12px auto 0; background:transparent; text-decoration:underline; border-color:transparent; }
+.designer-help { display:flex; align-items:center; justify-content:center; gap:9px; max-width:100%; padding:5px 8px; text-align:left; text-decoration:none; }
+.designer-help-label { text-decoration:underline; text-underline-offset:2px; }
+.designer-help-portraits { display:flex; flex:none; }
+.designer-help-portraits img { width:32px; height:32px; border-radius:50%; border:2px solid var(--paper); object-fit:cover; }
+.designer-help-portraits img + img { margin-inline-start:-11px; }
 .loading { min-height:195px; display:grid; justify-items:start; align-content:center; gap:11px; }
 .loading h2,.loading p { margin:0; }
 .loading-patch { animation:stitch 1.25s ease-in-out infinite alternate; }

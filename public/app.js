@@ -290,7 +290,11 @@ async function analyze() {
 }
 analyzeButton.addEventListener("click", analyze);
 
-const help = '<button class="help" data-action="designers">Need help from a fashion designer?</button>';
+const help = `<button class="help designer-help" data-action="designers">
+  <span class="designer-help-portraits" aria-hidden="true">${designers.map(person =>
+    `<img src="portraits/${person.id}.jpg" width="32" height="32" alt="">`).join("")}</span>
+  <span class="designer-help-label">Need help from a fashion designer?</span>
+</button>`;
 function chat(scope, label, placeholder, history) {
   return `<form class="chat" data-chat="${scope}">
     <div class="chat-heading"><span class="patch" aria-hidden="true">✦</span><div>
