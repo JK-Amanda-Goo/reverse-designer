@@ -22,9 +22,9 @@ const garments = {
 };
 
 const creators = [
-  { name:"Mina Park", borough:"Brooklyn", rate:32, skills:["denim repair","patchwork","embroidery"] },
-  { name:"Jules Rivera", borough:"Manhattan", rate:42, skills:["alterations","hand sewing","patchwork"] },
-  { name:"Sam Ortiz", borough:"Queens", rate:26, skills:["hand sewing","patchwork","denim repair"] }
+  { portrait:"mina.jpg", name:"Mina Park", borough:"Brooklyn", rate:32, skills:["denim repair","patchwork","embroidery"] },
+  { portrait:"jules.jpg", name:"Jules Rivera", borough:"Manhattan", rate:42, skills:["alterations","hand sewing","patchwork"] },
+  { portrait:"sam.jpg", name:"Sam Ortiz", borough:"Queens", rate:26, skills:["hand sewing","patchwork","denim repair"] }
 ];
 
 const workspace = document.querySelector("#workspace");
@@ -34,11 +34,69 @@ const note = document.querySelector("#upload-note");
 const welcome = document.querySelector("#welcome");
 const restart = document.querySelector("#restart");
 const progress = document.querySelectorAll(".progress li");
+const camera = document.querySelector("#camera");
+const nativeCamera = document.querySelector("#native-camera");
+const cameraStatus = document.querySelector("#camera-status");
+const shutter = document.querySelector("#shutter");
+const garmentPreview = document.querySelector("#garment-preview");
+const progressNav = document.querySelector("#progress");
+const project = document.querySelector("#project");
 const photoInput = document.querySelector("#photo");
 let current = garments.denim;
 let photoUrl;
 let selected;
 let step = 0;
+let cameraStream;
+let cameraAttempt = 0;
+let photoAttempt = 0;
+
+function stopCamera() {
+  cameraAttempt++;
+  cameraStream?.getTracks().forEach(track => track.stop());
+  cameraStream = undefined;
+  camera.srcObject = null;
+  camera.hidden = true;
+}
+
+async function openCamera() {
+  const attempt = ++cameraAttempt;
+  cameraStatus.textContent = "Opening camera…";
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" } }, audio: false
+    });
+    if (attempt !== cameraAttempt) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    cameraStream = stream;
+    camera.srcObject = stream;
+    camera.hidden = false;
+    cameraStatus.textContent = "";
+  } catch {
+    if (attempt === cameraAttempt) cameraStatus.textContent = "Take a photo or upload one";
+  }
+}
+
+shutter.addEventListener("click", () => {
+  if (!camera.videoWidth || !cameraStream) {
+    nativeCamera.click();
+    return;
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = camera.videoWidth;
+  canvas.height = camera.videoHeight;
+  canvas.getContext("2d").drawImage(camera, 0, 0);
+  const attempt = ++photoAttempt;
+  canvas.toBlob(photo => {
+    if (photo && attempt === photoAttempt && !welcome.hidden) showPhoto(photo);
+  }, "image/jpeg", .9);
+});
+
+window.addEventListener("pagehide", stopCamera);
+window.addEventListener("pageshow", event => {
+  if (event.persisted && !welcome.hidden) openCamera();
+});
 
 function updateProgress(index) {
   progress.forEach((item, position) => {
@@ -48,7 +106,11 @@ function updateProgress(index) {
 }
 
 function show(html, stage = 2) {
+  stopCamera();
   welcome.hidden = true;
+  garmentPreview.hidden = false;
+  project.classList.add("has-garment");
+  progressNav.hidden = false;
   workspace.hidden = false;
   restart.hidden = false;
   updateProgress(stage);
@@ -61,7 +123,12 @@ function show(html, stage = 2) {
 function startOver() {
   if (photoUrl) URL.revokeObjectURL(photoUrl);
   photoUrl = undefined;
+  photoAttempt++;
   photoInput.value = "";
+  nativeCamera.value = "";
+  garmentPreview.hidden = true;
+  project.classList.remove("has-garment");
+  progressNav.hidden = true;
   note.textContent = "";
   garment.src = garments.denim.photo;
   garment.alt = "Folded denim jeans";
@@ -71,14 +138,20 @@ function startOver() {
   welcome.hidden = false;
   updateProgress(0);
   document.querySelector("#heading").focus();
+  openCamera();
+}
+
+function ideaImage(index) {
+  const kind = current === garments.denim ? "denim" : "shirt";
+  return `<span class="idea-image ${kind}-${index}" aria-hidden="true"><img src="${current.photo}" alt=""><span class="detail"></span></span>`;
 }
 
 function showOptions() {
   const back = photoUrl ? '<button class="back" data-action="goal">← Change goal</button>' : "";
-  show(`${back}<h2>Pick an idea</h2><p class="lede">${current.name} · ${current.summary}</p>
-    <div class="cards">${current.options.map(([name, level, time, , , summary], index) =>
-      `<button class="option card" data-option="${index}"><span class="option-name">${name}</span>
-      <span class="small">${summary}<br>${level} · ${time}</span><span class="arrow" aria-hidden="true">→</span></button>`).join("")}</div>`, 1);
+  show(`${back}<h2>Pick an idea</h2><p class="small">Illustrated sample ideas</p>
+    <div class="ideas">${current.options.map(([name, level, time], index) =>
+      `<button class="idea" data-option="${index}">${ideaImage(index)}
+      <span class="idea-meta"><strong>${name}</strong><small>${level} · ${time}</small></span></button>`).join("")}</div>`, 1);
 }
 
 function showGoal() {
@@ -91,6 +164,7 @@ function showGoal() {
 }
 
 function chooseSample(sample) {
+  photoAttempt++;
   current = garments[sample];
   if (!photoUrl) {
     garment.src = current.photo;
@@ -105,13 +179,12 @@ welcome.querySelectorAll("[data-sample]").forEach(button => {
   button.addEventListener("click", () => chooseSample(button.dataset.sample));
 });
 
-photoInput.addEventListener("change", event => {
-  const file = event.target.files[0];
-  if (!file) return;
+function showPhoto(file) {
+  const attempt = ++photoAttempt;
   const candidate = URL.createObjectURL(file);
   const image = new Image();
   image.onload = () => {
-    if (event.target.files[0] !== file) {
+    if (attempt !== photoAttempt) {
       URL.revokeObjectURL(candidate);
       return;
     }
@@ -125,17 +198,27 @@ photoInput.addEventListener("change", event => {
   };
   image.onerror = () => {
     URL.revokeObjectURL(candidate);
-    note.textContent = "This photo could not be opened. Try a JPG, PNG, or WebP.";
+    if (attempt === photoAttempt) note.textContent = "Try a JPG, PNG, or WebP photo.";
   };
   image.src = candidate;
+}
+
+[photoInput, nativeCamera].forEach(input => {
+  input.addEventListener("change", () => {
+    const file = input.files[0];
+    input.value = "";
+    if (file) showPhoto(file);
+  });
 });
 
 function showChoice() {
-  const [name, level, time, tools, , summary] = selected;
+  const [name, level, time, tools] = selected;
   show(`<button class="back" data-action="options">← All options</button><h2>${name}</h2>
-    <p class="lede">${summary}</p><p><strong>${level} · ${time}</strong><br>${tools}</p>
-    <div class="actions"><button class="primary" data-action="guide">Do it myself</button>
-    <button data-action="creators">Find a NYC creator</button></div>`);
+    <div class="selected-idea">${ideaImage(current.options.indexOf(selected))}</div>
+    <p class="small">${level} · ${time}</p>
+    <details><summary>Tools &amp; materials</summary><p>${tools}</p></details>
+    <div class="actions"><button class="primary" data-action="guide"><span aria-hidden="true">✂</span> Do it myself</button>
+    <button data-action="creators"><span aria-hidden="true">⌖</span> Find a NYC creator</button></div>`);
 }
 
 function showGuide() {
@@ -150,14 +233,14 @@ function showGuide() {
 }
 
 function showCreators() {
-  const [name, , time, , skill, summary] = selected;
+  const [name, , , , skill] = selected;
   const matches = creators.filter(creator => creator.skills.includes(skill)).sort((a, b) => a.rate - b.rate);
-  show(`<button class="back" data-action="choice">← ${name}</button><h2>Find a NYC creator</h2>
-    <p><strong>Sample project brief:</strong> ${current.name} · ${name} · ${time}. ${summary}</p>
-    <p class="small">Fictional demo profiles, matched by technique and ordered by hourly rate.</p>
-    <div class="cards">${matches.map(creator => `<article class="card"><h3>${creator.name}</h3>
-      <p>${creator.borough} · $${creator.rate}/hr</p><p>Matches your project’s ${skill} requirement.</p>
-      <p class="small">${creator.skills.join(" · ")}</p></article>`).join("")}</div>`);
+  show(`<button class="back" data-action="choice">← ${name}</button><h2>NYC designers</h2>
+    <p class="small">Demo profiles · ${skill}</p>
+    <div class="cards">${matches.map(creator => `<article class="card creator">
+      <img src="portraits/${creator.portrait}" alt="">
+      <div><h3>${creator.name}</h3><p>${creator.borough} · $${creator.rate}/hr</p>
+      <p class="small">${creator.skills.join(" · ")}</p></div></article>`).join("")}</div>`);
 }
 
 workspace.addEventListener("click", event => {
@@ -183,3 +266,5 @@ workspace.addEventListener("click", event => {
   };
   actions[button.dataset.action]?.();
 });
+
+openCamera();

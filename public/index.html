@@ -10,19 +10,27 @@
 <body>
 <header><a href="./" class="brand"><span aria-hidden="true">✳</span> Reverse Designer</a><button id="restart" type="button" hidden>Start over</button></header>
 <main>
-<nav aria-label="Project progress">
+<nav aria-label="Project progress" id="progress" hidden>
   <ol class="progress">
-    <li aria-current="step">Your garment</li>
-    <li>Choose an idea</li>
-    <li>Make it happen</li>
+    <li aria-current="step">Garment</li>
+    <li>Ideas</li>
+    <li>Make it</li>
   </ol>
 </nav>
-<div class="hero">
+<div class="hero" id="project">
   <div id="welcome" class="intro">
-    <h1 id="heading" tabindex="-1">Love what<br>you <em>already own.</em></h1>
-    <p class="lede">Repair a tear, change the fit, or give an old favorite a new look.</p>
-    <label class="upload primary" for="photo"><span aria-hidden="true">↗</span> Add a garment photo</label>
-    <input id="photo" type="file" accept="image/*" class="visually-hidden">
+    <h1 id="heading" tabindex="-1">Scan a garment</h1>
+    <div class="capture-view">
+      <video id="camera" autoplay muted playsinline hidden></video>
+      <div class="viewfinder" aria-hidden="true"></div>
+      <p id="camera-status" role="status">Opening camera…</p>
+    </div>
+    <div class="capture-actions">
+      <button id="shutter" type="button" class="primary"><span aria-hidden="true">◎</span> Take photo</button>
+      <label class="upload" for="photo"><span aria-hidden="true">▧</span> Upload photo</label>
+      <input id="photo" type="file" accept="image/*" class="visually-hidden">
+      <input id="native-camera" type="file" accept="image/*" capture="environment" hidden>
+    </div>
     <p id="upload-note" class="small" role="status"></p>
     <div class="samples">
       <p>Try with a sample</p>
@@ -33,7 +41,7 @@
     </div>
   </div>
   <section id="workspace" class="intro" aria-label="Garment project" hidden></section>
-  <figure><img id="garment" src="denim.jpg" alt="Folded denim jeans"><figcaption id="caption">Denim inspiration</figcaption></figure>
+  <figure id="garment-preview" hidden><img id="garment" src="denim.jpg" alt="Folded denim jeans"><figcaption id="caption">Denim inspiration</figcaption></figure>
 </div>
 </main>
 <footer><span>Reverse Designer</span><span>Demo · Sample ideas and fictional NYC creators</span></footer>
