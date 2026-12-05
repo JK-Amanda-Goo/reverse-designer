@@ -7,6 +7,8 @@ const progress = document.querySelectorAll(".progress li");
 const camera = document.querySelector("#camera");
 const cameraStatus = document.querySelector("#camera-status");
 const shutter = document.querySelector("#shutter");
+const shutterLabel = document.querySelector("#shutter-label");
+const cameraTab = document.querySelector("#camera-tab");
 const garmentPreview = document.querySelector("#garment-preview");
 const progressNav = document.querySelector("#progress");
 const project = document.querySelector("#project");
@@ -35,6 +37,29 @@ let cameraAttempt = 0;
 let openingCamera = false;
 let photoAttempt = 0;
 
+function updateShutter() {
+  shutterLabel.textContent = cameraStream ? "Take photo" : "Enable camera";
+  shutter.setAttribute("aria-label", cameraStream ? `Take ${activeSide} photo` : "Enable camera");
+}
+
+async function resumeGrantedCamera() {
+  if (welcome.hidden || cameraStream || openingCamera || !navigator.permissions) return;
+  try {
+    const permission = await navigator.permissions.query({name:"camera"});
+    if (permission.state === "granted" && !welcome.hidden) openCamera();
+  } catch {
+    // Some mobile browsers do not expose camera permission state.
+  }
+}
+
+navigator.permissions?.query({name:"camera"}).then(permission => {
+  permission.addEventListener("change", resumeGrantedCamera);
+}).catch(() => {});
+window.addEventListener("focus", resumeGrantedCamera);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") resumeGrantedCamera();
+});
+
 function stopCamera() {
   cameraAttempt++;
   openingCamera = false;
@@ -42,13 +67,21 @@ function stopCamera() {
   cameraStream = undefined;
   camera.srcObject = null;
   camera.hidden = true;
+  updateShutter();
 }
 
 async function openCamera() {
   if (openingCamera || cameraStream) return;
+  const policy = document.permissionsPolicy || document.featurePolicy;
+  if (window.top !== window && policy?.allowsFeature("camera") === false) {
+    cameraStatus.textContent = "Open the app in a new tab to use the camera.";
+    cameraTab.hidden = false;
+    return;
+  }
+  cameraTab.hidden = true;
   openingCamera = true;
   const attempt = ++cameraAttempt;
-  cameraStatus.textContent = "Opening camera…";
+  cameraStatus.textContent = "Allow camera access when your browser asks.";
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: "environment" } }, audio: false
@@ -61,10 +94,16 @@ async function openCamera() {
     camera.srcObject = stream;
     camera.hidden = false;
     cameraStatus.textContent = "";
+    updateShutter();
   } catch (error) {
     if (attempt !== cameraAttempt) return;
     if (error.name === "NotAllowedError" || error.name === "SecurityError") {
-      cameraStatus.textContent = "Allow camera access in your browser settings, then tap Take photo.";
+      if (window.top !== window) {
+        cameraStatus.textContent = "Open the app in a new tab to use the camera.";
+        cameraTab.hidden = false;
+      } else {
+        cameraStatus.textContent = "Camera blocked. Change the site’s camera permission to Allow.";
+      }
     } else {
       cameraStatus.textContent = "Camera unavailable. Try again or upload a photo.";
     }
@@ -121,7 +160,7 @@ function displaySide(side) {
     const art = slot.querySelector(".slot-art");
     art.innerHTML = photos[name] ? `<img src="${photos[name]}" alt="">` : "＋";
   }
-  shutter.setAttribute("aria-label", `Take ${side} photo`);
+  updateShutter();
   document.querySelector(".upload").setAttribute("aria-label", `Upload ${side} photo`);
   analyzeButton.disabled = !sides.every(name => photos[name]);
 }
