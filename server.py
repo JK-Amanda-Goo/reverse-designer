@@ -27,7 +27,7 @@ def openai(path, body, content_type="application/json"):
 
 
 def reason(instructions, data, photos=None):
-    content = [{"type": "input_text", "text": json.dumps(data, ensure_ascii=False)}]
+    content = [{"type": "input_text", "text": "Return valid JSON. Request context:\n" + json.dumps(data, ensure_ascii=False)}]
     for side, photo in (photos or {}).items():
         content.extend([
             {"type": "input_text", "text": side + " garment photo"},
@@ -118,7 +118,7 @@ def handle(action, data):
             f"{subject} No text, no montage."
         )
         fields = {
-            "model": os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-1-mini"),
+            "model": os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-2"),
             "size": "1024x1024", "quality": "low", "prompt": prompt,
         }
         parts = [
