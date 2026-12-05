@@ -35,7 +35,6 @@ const welcome = document.querySelector("#welcome");
 const restart = document.querySelector("#restart");
 const progress = document.querySelectorAll(".progress li");
 const camera = document.querySelector("#camera");
-const nativeCamera = document.querySelector("#native-camera");
 const cameraStatus = document.querySelector("#camera-status");
 const shutter = document.querySelector("#shutter");
 const garmentPreview = document.querySelector("#garment-preview");
@@ -48,10 +47,12 @@ let selected;
 let step = 0;
 let cameraStream;
 let cameraAttempt = 0;
+let openingCamera = false;
 let photoAttempt = 0;
 
 function stopCamera() {
   cameraAttempt++;
+  openingCamera = false;
   cameraStream?.getTracks().forEach(track => track.stop());
   cameraStream = undefined;
   camera.srcObject = null;
@@ -59,6 +60,8 @@ function stopCamera() {
 }
 
 async function openCamera() {
+  if (openingCamera || cameraStream) return;
+  openingCamera = true;
   const attempt = ++cameraAttempt;
   cameraStatus.textContent = "Opening camera…";
   try {
@@ -73,16 +76,24 @@ async function openCamera() {
     camera.srcObject = stream;
     camera.hidden = false;
     cameraStatus.textContent = "";
-  } catch {
-    if (attempt === cameraAttempt) cameraStatus.textContent = "Take a photo or upload one";
+  } catch (error) {
+    if (attempt !== cameraAttempt) return;
+    if (error.name === "NotAllowedError" || error.name === "SecurityError") {
+      cameraStatus.textContent = "Allow camera access in your browser settings, then tap Take photo.";
+    } else {
+      cameraStatus.textContent = "Camera unavailable. Try again or upload a photo.";
+    }
+  } finally {
+    if (attempt === cameraAttempt) openingCamera = false;
   }
 }
 
 shutter.addEventListener("click", () => {
-  if (!camera.videoWidth || !cameraStream) {
-    nativeCamera.click();
+  if (!cameraStream) {
+    openCamera();
     return;
   }
+  if (camera.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !camera.videoWidth) return;
   const canvas = document.createElement("canvas");
   canvas.width = camera.videoWidth;
   canvas.height = camera.videoHeight;
@@ -125,7 +136,6 @@ function startOver() {
   photoUrl = undefined;
   photoAttempt++;
   photoInput.value = "";
-  nativeCamera.value = "";
   garmentPreview.hidden = true;
   project.classList.remove("has-garment");
   progressNav.hidden = true;
@@ -203,12 +213,10 @@ function showPhoto(file) {
   image.src = candidate;
 }
 
-[photoInput, nativeCamera].forEach(input => {
-  input.addEventListener("change", () => {
-    const file = input.files[0];
-    input.value = "";
-    if (file) showPhoto(file);
-  });
+photoInput.addEventListener("change", () => {
+  const file = photoInput.files[0];
+  photoInput.value = "";
+  if (file) showPhoto(file);
 });
 
 function showChoice() {
