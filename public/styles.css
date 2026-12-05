@@ -207,3 +207,17 @@ h1,h2,h3 { font-family:"Bricolage Grotesque",system-ui,sans-serif; font-weight:7
 .designer-card .portfolio { width:100%; height:67px; margin-top:8px; object-fit:cover; border-radius:8px; }
 #proposal-status:not(:empty) { padding:10px; border-radius:10px; background:var(--paper); font-size:13px; }
 #camera-tab { display:block; margin-top:8px; color:var(--green); font-size:13px; font-weight:700; }
+
+.capture-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; margin-bottom:10px; }
+.capture-card { display:grid; gap:6px; align-content:start; min-width:0; }
+.capture-card h2 { font-size:17px; letter-spacing:-.025em; margin:0; }
+.capture-card .capture-view { aspect-ratio:3/4; max-height:36svh; border-radius:11px; }
+.capture-card .capture-view :is(video,img) { position:absolute; width:100%; height:100%; object-fit:cover; }
+.capture-card .viewfinder { inset:15%; background-size:12px 2px,2px 12px; }
+.capture-placeholder { font-size:25px; }
+.capture-view:has(:is(video,img):not([hidden])) .capture-placeholder,
+.capture-view:has(img:not([hidden])) .viewfinder { display:none; }
+.capture-card :is(.capture-button,.upload) { display:flex; align-items:center; justify-content:center; gap:5px; padding:5px; text-align:center; font-size:13px; }
+.capture-error { margin:0; }
+.capture-error:empty,#camera-status:empty { display:none; }
+#camera-status,#camera-tab { margin:0 0 10px; }

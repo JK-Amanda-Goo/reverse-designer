@@ -24,23 +24,36 @@
       <h1 id="heading" tabindex="-1">Scan a garment</h1>
       <span class="patch patch-flower" aria-hidden="true">✦</span>
     </div>
-    <div class="capture-view">
-      <video id="camera" autoplay muted playsinline hidden></video>
-      <div class="viewfinder" aria-hidden="true"></div>
-      <span class="patch patch-camera" aria-hidden="true">✧</span>
-      <p id="camera-status" role="status">Opening camera…</p>
+    <div class="capture-grid">
+      <section class="capture-card" data-side="front" aria-labelledby="front-heading">
+        <h2 id="front-heading">Front</h2>
+        <div class="capture-view">
+          <video autoplay muted playsinline hidden aria-label="Front live camera"></video>
+          <img class="captured-photo" alt="Front garment photo" hidden>
+          <div class="viewfinder" aria-hidden="true"></div>
+          <span class="capture-placeholder" aria-hidden="true">◎</span>
+        </div>
+        <button type="button" class="primary capture-button" aria-label="Enable camera for front">Enable camera</button>
+        <label class="upload" for="front-file"><span aria-hidden="true">▧</span> Upload photo</label>
+        <input id="front-file" type="file" accept="image/*" class="visually-hidden" aria-label="Upload front photo">
+        <p class="capture-error small" role="status"></p>
+      </section>
+      <section class="capture-card" data-side="back" aria-labelledby="back-heading">
+        <h2 id="back-heading">Back</h2>
+        <div class="capture-view">
+          <video autoplay muted playsinline hidden aria-label="Back live camera"></video>
+          <img class="captured-photo" alt="Back garment photo" hidden>
+          <div class="viewfinder" aria-hidden="true"></div>
+          <span class="capture-placeholder" aria-hidden="true">◎</span>
+        </div>
+        <button type="button" class="primary capture-button" aria-label="Enable camera for back">Enable camera</button>
+        <label class="upload" for="back-file"><span aria-hidden="true">▧</span> Upload photo</label>
+        <input id="back-file" type="file" accept="image/*" class="visually-hidden" aria-label="Upload back photo">
+        <p class="capture-error small" role="status"></p>
+      </section>
     </div>
-    <div class="capture-actions">
-      <button id="shutter" type="button" class="primary"><span aria-hidden="true">◎</span> <span id="shutter-label">Enable camera</span></button>
-      <label class="upload" for="photo"><span aria-hidden="true">▧</span> Upload photo</label>
-      <input id="photo" type="file" accept="image/*" class="visually-hidden">
-    </div>
+    <p id="camera-status" class="small" role="status">Opening camera…</p>
     <a id="camera-tab" href="./" target="_blank" rel="noopener" hidden>Open camera in a new tab ↗</a>
-    <p id="upload-note" class="small" role="status"></p>
-    <div class="photo-slots" aria-label="Garment sides">
-      <button type="button" data-side="front" aria-pressed="true"><span class="slot-art" aria-hidden="true">＋</span>Front</button>
-      <button type="button" data-side="back" aria-pressed="false"><span class="slot-art" aria-hidden="true">＋</span>Back</button>
-    </div>
     <button id="analyze" class="primary full" disabled>Analyze the garment</button>
     <p id="photo-disclosure" class="small" hidden>Photos are sent to OpenAI for analysis and concept previews.</p>
   </div>

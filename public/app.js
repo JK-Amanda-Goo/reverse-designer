@@ -1,23 +1,23 @@
 const workspace = document.querySelector("#workspace");
 
-const note = document.querySelector("#upload-note");
 const welcome = document.querySelector("#welcome");
 const restart = document.querySelector("#restart");
 const progress = document.querySelectorAll(".progress li");
-const camera = document.querySelector("#camera");
 const cameraStatus = document.querySelector("#camera-status");
-const shutter = document.querySelector("#shutter");
-const shutterLabel = document.querySelector("#shutter-label");
 const cameraTab = document.querySelector("#camera-tab");
 const garmentPreview = document.querySelector("#garment-preview");
 const progressNav = document.querySelector("#progress");
 const project = document.querySelector("#project");
-const photoInput = document.querySelector("#photo");
 const analyzeButton = document.querySelector("#analyze");
-const slots = [...document.querySelectorAll("[data-side]")];
+const slots = Object.fromEntries([...document.querySelectorAll(".capture-card")].map(card =>
+  [card.dataset.side, {
+    video:card.querySelector("video"), image:card.querySelector("img"),
+    shutter:card.querySelector("button"), input:card.querySelector("input"),
+    error:card.querySelector(".capture-error"), editing:false, attempt:0
+  }]
+));
 const sides = ["front", "back"];
 const photos = {};
-let activeSide = "front";
 let analysis;
 let ideas = [];
 let selected;
@@ -35,11 +35,20 @@ live.then(enabled => {
 let cameraStream;
 let cameraAttempt = 0;
 let openingCamera = false;
-let photoAttempt = 0;
-
-function updateShutter() {
-  shutterLabel.textContent = cameraStream ? "Take photo" : "Enable camera";
-  shutter.setAttribute("aria-label", cameraStream ? `Take ${activeSide} photo` : "Enable camera");
+function renderSlots() {
+  for (const side of sides) {
+    const slot = slots[side];
+    const saved = Boolean(photos[side] && !slot.editing);
+    slot.image.hidden = !saved;
+    if (saved) slot.image.src = photos[side];
+    else slot.image.removeAttribute("src");
+    slot.video.hidden = !cameraStream || saved;
+    if (slot.video.srcObject !== (cameraStream || null)) slot.video.srcObject = cameraStream || null;
+    slot.shutter.textContent = saved ? "Retake photo" : cameraStream ? "Take photo" : "Enable camera";
+    slot.shutter.setAttribute("aria-label", saved ? `Retake ${side} photo` :
+      cameraStream ? `Take ${side} photo` : `Enable camera for ${side}`);
+  }
+  analyzeButton.disabled = !sides.every(side => photos[side]);
 }
 
 async function resumeGrantedCamera() {
@@ -65,9 +74,7 @@ function stopCamera() {
   openingCamera = false;
   cameraStream?.getTracks().forEach(track => track.stop());
   cameraStream = undefined;
-  camera.srcObject = null;
-  camera.hidden = true;
-  updateShutter();
+  renderSlots();
 }
 
 async function openCamera() {
@@ -91,10 +98,8 @@ async function openCamera() {
       return;
     }
     cameraStream = stream;
-    camera.srcObject = stream;
-    camera.hidden = false;
     cameraStatus.textContent = "";
-    updateShutter();
+    renderSlots();
   } catch (error) {
     if (attempt !== cameraAttempt) return;
     if (error.name === "NotAllowedError" || error.name === "SecurityError") {
@@ -112,22 +117,36 @@ async function openCamera() {
   }
 }
 
-shutter.addEventListener("click", () => {
-  if (!cameraStream) {
-    openCamera();
-    return;
-  }
-  if (camera.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !camera.videoWidth) return;
-  const canvas = document.createElement("canvas");
-  canvas.width = camera.videoWidth;
-  canvas.height = camera.videoHeight;
-  canvas.getContext("2d").drawImage(camera, 0, 0);
-  const side = activeSide;
-  const attempt = ++photoAttempt;
-  canvas.toBlob(photo => {
-    if (photo && attempt === photoAttempt && !welcome.hidden) showPhoto(photo, side);
-  }, "image/jpeg", .9);
-});
+for (const side of sides) {
+  const slot = slots[side];
+  slot.shutter.addEventListener("click", () => {
+    if (photos[side] && !slot.editing) {
+      slot.editing = true;
+      renderSlots();
+      if (!cameraStream) openCamera();
+      return;
+    }
+    if (!cameraStream) {
+      openCamera();
+      return;
+    }
+    const video = slot.video;
+    if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext("2d").drawImage(video, 0, 0);
+    const attempt = ++slot.attempt;
+    canvas.toBlob(photo => {
+      if (photo && attempt === slot.attempt && !welcome.hidden) showPhoto(photo, side);
+    }, "image/jpeg", .9);
+  });
+  slot.input.addEventListener("change", () => {
+    const file = slot.input.files[0];
+    slot.input.value = "";
+    if (file) showPhoto(file, side);
+  });
+}
 
 window.addEventListener("pagehide", stopCamera);
 window.addEventListener("pageshow", event => {
@@ -152,48 +171,30 @@ const demoIdeas = [
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[char]);
 
-function displaySide(side) {
-  activeSide = side;
-  for (const slot of slots) {
-    const name = slot.dataset.side;
-    slot.setAttribute("aria-pressed", String(side === name));
-    const art = slot.querySelector(".slot-art");
-    art.innerHTML = photos[name] ? `<img src="${photos[name]}" alt="">` : "＋";
-  }
-  updateShutter();
-  document.querySelector(".upload").setAttribute("aria-label", `Upload ${side} photo`);
-  analyzeButton.disabled = !sides.every(name => photos[name]);
-}
-
-function showPhoto(file, side = activeSide) {
-  const attempt = ++photoAttempt;
+function showPhoto(file, side) {
+  const slot = slots[side];
+  const attempt = ++slot.attempt;
   const url = URL.createObjectURL(file);
   const image = new Image();
   image.onload = () => {
     URL.revokeObjectURL(url);
-    if (attempt !== photoAttempt) return;
+    if (attempt !== slot.attempt || welcome.hidden) return;
     const scale = Math.min(1, 1200 / Math.max(image.width, image.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(image.width * scale));
     canvas.height = Math.max(1, Math.round(image.height * scale));
     canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
     photos[side] = canvas.toDataURL("image/jpeg", .84);
-    note.textContent = "";
-    displaySide(sides.find(name => !photos[name]) || side);
+    slot.error.textContent = "";
+    slot.editing = false;
+    renderSlots();
   };
   image.onerror = () => {
     URL.revokeObjectURL(url);
-    if (attempt === photoAttempt) note.textContent = "Try a JPG, PNG, or WebP photo.";
+    if (attempt === slot.attempt) slot.error.textContent = "Try a JPG, PNG, or WebP photo.";
   };
   image.src = url;
 }
-
-slots.forEach(slot => slot.addEventListener("click", () => displaySide(slot.dataset.side)));
-photoInput.addEventListener("change", () => {
-  const file = photoInput.files[0];
-  photoInput.value = "";
-  if (file) showPhoto(file);
-});
 
 function show(html, stage) {
   stopCamera();
@@ -216,7 +217,11 @@ function showCapture(clear = false) {
   request = undefined;
   projectNumber++;
   matchAttempt++;
-  photoAttempt++;
+  for (const slot of Object.values(slots)) {
+    slot.attempt++;
+    slot.editing = false;
+    slot.error.textContent = "";
+  }
   if (clear) {
     for (const side of sides) delete photos[side];
     proposals.clear();
@@ -232,7 +237,7 @@ function showCapture(clear = false) {
   progressNav.hidden = true;
   restart.hidden = true;
   project.classList.remove("has-garment");
-  displaySide("front");
+  renderSlots();
   document.querySelector("#heading").focus();
   openCamera();
 }
@@ -453,5 +458,5 @@ workspace.addEventListener("submit", async event => {
   }
 });
 
-displaySide("front");
+renderSlots();
 openCamera();
