@@ -13,7 +13,7 @@ const slots = Object.fromEntries([...document.querySelectorAll(".capture-card")]
   [card.dataset.side, {
     video:card.querySelector("video"), image:card.querySelector("img"),
     shutter:card.querySelector("button"), input:card.querySelector("input"),
-    error:card.querySelector(".capture-error"), editing:false, attempt:0
+    error:card.querySelector(".capture-error"), editing:false, processing:false, attempt:0
   }]
 ));
 const sides = ["front", "back"];
@@ -48,7 +48,7 @@ function renderSlots() {
     slot.shutter.setAttribute("aria-label", saved ? `Retake ${side} photo` :
       cameraStream ? `Take ${side} photo` : `Enable camera for ${side}`);
   }
-  analyzeButton.disabled = !sides.every(side => photos[side]);
+  analyzeButton.disabled = !sides.every(side => photos[side] && !slots[side].processing);
 }
 
 async function resumeGrantedCamera() {
@@ -137,8 +137,16 @@ for (const side of sides) {
     canvas.height = video.videoHeight;
     canvas.getContext("2d").drawImage(video, 0, 0);
     const attempt = ++slot.attempt;
+    slot.processing = true;
+    renderSlots();
     canvas.toBlob(photo => {
-      if (photo && attempt === slot.attempt && !welcome.hidden) showPhoto(photo, side);
+      if (attempt !== slot.attempt || welcome.hidden) return;
+      if (photo) showPhoto(photo, side);
+      else {
+        slot.processing = false;
+        slot.error.textContent = "Couldn’t capture the photo. Try again.";
+        renderSlots();
+      }
     }, "image/jpeg", .9);
   });
   slot.input.addEventListener("change", () => {
@@ -174,6 +182,8 @@ const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char =>
 function showPhoto(file, side) {
   const slot = slots[side];
   const attempt = ++slot.attempt;
+  slot.processing = true;
+  renderSlots();
   const url = URL.createObjectURL(file);
   const image = new Image();
   image.onload = () => {
@@ -187,11 +197,15 @@ function showPhoto(file, side) {
     photos[side] = canvas.toDataURL("image/jpeg", .84);
     slot.error.textContent = "";
     slot.editing = false;
+    slot.processing = false;
     renderSlots();
   };
   image.onerror = () => {
     URL.revokeObjectURL(url);
-    if (attempt === slot.attempt) slot.error.textContent = "Try a JPG, PNG, or WebP photo.";
+    if (attempt !== slot.attempt) return;
+    slot.processing = false;
+    slot.error.textContent = "Try a JPG, PNG, or WebP photo.";
+    renderSlots();
   };
   image.src = url;
 }
@@ -220,6 +234,7 @@ function showCapture(clear = false) {
   for (const slot of Object.values(slots)) {
     slot.attempt++;
     slot.editing = false;
+    slot.processing = false;
     slot.error.textContent = "";
   }
   if (clear) {
@@ -275,7 +290,7 @@ async function run({title, subtitle, stage, work, done, retry, back}) {
 }
 
 async function analyze() {
-  if (!sides.every(side => photos[side])) return;
+  if (analyzeButton.disabled) return;
   garmentPreview.innerHTML = sides.map(side => `<figure><img src="${photos[side]}" alt="${side} of garment"><figcaption>${side}</figcaption></figure>`).join("");
   await run({
     title:"Analyzing your garment…", subtitle:"Checking shape, fabric, and details.", stage:1,
