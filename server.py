@@ -180,6 +180,13 @@ def handle(action, data):
 
 
 class Handler(SimpleHTTPRequestHandler):
+    def log_message(self, format, *args):
+        try:
+            super().log_message(format, *args)
+        except (OSError, ValueError):
+            # An ended preview terminal must not interrupt the HTTP response.
+            pass
+
     def reply(self, status, payload):
         body = json.dumps(payload).encode()
         self.send_response(status)
